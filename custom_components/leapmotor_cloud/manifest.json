@@ -1,8 +1,10 @@
 {
   "domain": "leapmotor_cloud",
   "name": "Leapmotor Cloud",
+  "categories": ["vehicles_transport.cars_evs"],
   "codeowners": ["@VierNeunStein"],
   "config_flow": true,
+  "connectivity": ["cloud"],
   "dependencies": ["file_upload", "frontend", "http"],
   "documentation": "https://github.com/VierNeunStein/ha-leapmotor-cloud",
   "integration_type": "hub",
@@ -10,5 +12,5 @@
   "issue_tracker": "https://github.com/VierNeunStein/ha-leapmotor-cloud/issues",
   "loggers": ["custom_components.leapmotor_cloud"],
   "requirements": [],
-  "version": "1.0.0"
+  "version": "1.0.1"
 }

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.1
+
+- Brand images (icon and logo, light and dark) ship with the integration in `brand/`, so
+  Home Assistant and the Marketplace show them without the brands repository.
+- Manifest: `categories` and `connectivity` for the Marketplace filters.
+- CI: the HACS check runs without ignored checks.
+
 ## 1.0.0
 
 First release.
