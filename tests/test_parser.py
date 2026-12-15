@@ -302,4 +302,8 @@ def test_charge_plan_helpers() -> None:
     plan = parser.normalize_charge_plan({"chargeEnable": 1, "chargesoc": 90, "starttime": "23:30"})
     assert plan["isEnable"] == 1 and plan["percent"] == 90 and plan["beginTime"] == "23:30"
     assert not parser.charge_plan_complete(plan)
-    assert parser.charge_plan_complete(parser.raw_charge_plan(C10_PARKED))
+    plan = parser.raw_charge_plan(C10_PARKED)
+    assert parser.charge_plan_complete(plan)
+    # Every part is needed, otherwise rewriting the plan would have to guess it.
+    for key in ("isEnable", "percent", "beginTime", "endTime", "cycles", "circulation", "recharge"):
+        assert not parser.charge_plan_complete({**plan, key: None})

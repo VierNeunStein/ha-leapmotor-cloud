@@ -50,10 +50,12 @@ CONF_CHARGER_POWER_THRESHOLD: Final = "charger_power_threshold"
 CONF_DAILY_REQUEST_LIMIT: Final = "daily_request_limit"
 CONF_TLS_MODE: Final = "tls_mode"
 
+# "auto": the pinned server certificate is required, every change has to be
+# confirmed. Entries may still hold "strict", which version 1.0 offered as well
+# and which now means the same.
 TLS_MODE_AUTO: Final = "auto"
-TLS_MODE_STRICT: Final = "strict"
 TLS_MODE_OFF: Final = "off"
-TLS_MODES: Final = [TLS_MODE_AUTO, TLS_MODE_STRICT, TLS_MODE_OFF]
+TLS_MODES: Final = [TLS_MODE_AUTO, TLS_MODE_OFF]
 
 # Polling defaults, in minutes. They are deliberately conservative: the cloud
 # has no official third-party access and accounts can be locked.
@@ -79,10 +81,6 @@ DAILY_DATA_INTERVAL: Final = 24 * 3600
 ERROR_GRACE: Final = 2 * 3600
 RATE_LIMIT_PAUSE: Final = 2 * 3600
 MAX_BACKOFF: Final = 3 * 3600
-
-# A changed server certificate is accepted automatically only when the old
-# one was about to expire anyway.
-CERT_RENEWAL_WINDOW_DAYS: Final = 60
 
 # Usable battery capacity in kWh, used for energy estimates. Adjustable per
 # vehicle with the "battery capacity" number entity.

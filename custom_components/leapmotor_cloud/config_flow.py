@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import binascii
 from collections.abc import Mapping
 import logging
 from pathlib import Path
@@ -12,6 +13,8 @@ import uuid
 
 from homeassistant.components.file_upload import process_uploaded_file
 from homeassistant.config_entries import (
+    SOURCE_REAUTH,
+    ConfigEntry,
     ConfigEntryState,
     ConfigFlow,
     ConfigFlowResult,
@@ -49,9 +52,10 @@ from .api import (
     LeapmotorError,
     LeapmotorPinError,
     LeapmotorRateLimitError,
+    LeapmotorServerIdentityError,
     VehicleInfo,
 )
-from .api.tls import normalize_pem, validate_client_certificate
+from .api.tls import describe_certificate, normalize_pem, validate_client_certificate
 from .const import (
     CERT_DIRECTORIES,
     CERT_FILE_NAMES,
@@ -88,6 +92,7 @@ from .const import (
     MIN_INTERVAL_HISTORY,
     MIN_INTERVAL_IDLE,
     TLS_MODE_AUTO,
+    TLS_MODE_OFF,
     TLS_MODES,
 )
 
@@ -155,6 +160,16 @@ async def _async_certificate_from_input(
     return cert, key
 
 
+def _stored_server_certificate(entry: ConfigEntry) -> tuple[bool, bytes | None]:
+    """Return whether the server is verified, and the certificate pinned for it."""
+    verify = entry.options.get(CONF_TLS_MODE, TLS_MODE_AUTO) != TLS_MODE_OFF
+    try:
+        pinned = base64.b64decode(entry.data.get(CONF_SERVER_CERT) or "", validate=True)
+    except (ValueError, binascii.Error):
+        pinned = b""
+    return verify, pinned or None
+
+
 def _vehicle_name(vehicle: VehicleInfo) -> str:
     if vehicle.nickname and vehicle.nickname.upper() != vehicle.model:
         return f"{vehicle.nickname} ({vehicle.model_name})"
@@ -175,6 +190,10 @@ class LeapmotorConfigFlow(ConfigFlow, domain=DOMAIN):
         self._pins: dict[str, str] = {}
         self._pin_index = 0
         self._pin_attempts = 0
+        # Reauthentication and reconfiguration.
+        self._changes: dict[str, Any] = {}
+        self._presented: bytes | None = None
+        self._confirmed_certificate: bytes | None = None
 
     @staticmethod
     @callback
@@ -248,20 +267,28 @@ class LeapmotorConfigFlow(ConfigFlow, domain=DOMAIN):
             description_placeholders={"folder": f"/config/{CERT_DIRECTORIES[0]}"},
         )
 
-    async def _async_login(
-        self, username: str, password: str, base_url: str, device_id: str, cert: str, key: str
-    ) -> tuple[LeapmotorCloudClient, list[VehicleInfo], bytes]:
-        """Pin the server certificate, log in and list the vehicles."""
-        client = LeapmotorCloudClient(
+    def _make_client(
+        self, data: Mapping[str, Any], *, pinned: bytes | None, verify: bool = True
+    ) -> LeapmotorCloudClient:
+        return LeapmotorCloudClient(
             async_get_clientsession(self.hass),
             user_agent="ha-leapmotor-cloud",
-            username=username,
-            password=password,
-            app_cert_pem=cert,
-            app_key_pem=key,
-            device_id=device_id,
-            base_url=base_url,
+            username=data[CONF_USERNAME],
+            password=data[CONF_PASSWORD],
+            app_cert_pem=data[CONF_APP_CERT],
+            app_key_pem=data[CONF_APP_KEY],
+            device_id=data[CONF_DEVICE_ID],
+            base_url=data.get(CONF_BASE_URL) or DEFAULT_BASE_URL,
+            pinned_certificate=pinned,
+            verify_server=verify,
         )
+
+    async def _async_login(
+        self, data: Mapping[str, Any]
+    ) -> tuple[LeapmotorCloudClient, list[VehicleInfo], bytes]:
+        """Set up a new account: pin the server certificate, log in, list the vehicles."""
+        client = self._make_client(data, pinned=None)
+        # Nothing is known about the server yet: trust the certificate it presents now.
         server_cert = await client.fetch_server_certificate()
         client.set_pinned_certificate(server_cert)
         vehicles = await client.get_vehicles()
@@ -301,16 +328,16 @@ class LeapmotorConfigFlow(ConfigFlow, domain=DOMAIN):
             if urlsplit(base_url).scheme != "https" or not urlsplit(base_url).hostname:
                 errors["base"] = "invalid_url"
             else:
-                device_id = uuid.uuid4().hex
+                data = {
+                    CONF_USERNAME: username,
+                    CONF_PASSWORD: user_input[CONF_PASSWORD],
+                    CONF_DEVICE_ID: uuid.uuid4().hex,
+                    CONF_APP_CERT: self._cert,
+                    CONF_APP_KEY: self._key,
+                    CONF_BASE_URL: base_url,
+                }
                 try:
-                    client, vehicles, server_cert = await self._async_login(
-                        username,
-                        user_input[CONF_PASSWORD],
-                        base_url,
-                        device_id,
-                        self._cert,
-                        self._key,
-                    )
+                    client, vehicles, server_cert = await self._async_login(data)
                 except LeapmotorError as err:
                     _LOGGER.warning("Leapmotor login failed: %s", err)
                     errors["base"] = self._login_error(err)
@@ -322,12 +349,7 @@ class LeapmotorConfigFlow(ConfigFlow, domain=DOMAIN):
                         self._client = client
                         self._vehicles = vehicles
                         self._data = {
-                            CONF_USERNAME: username,
-                            CONF_PASSWORD: user_input[CONF_PASSWORD],
-                            CONF_DEVICE_ID: device_id,
-                            CONF_APP_CERT: self._cert,
-                            CONF_APP_KEY: self._key,
-                            CONF_BASE_URL: base_url,
+                            **data,
                             CONF_SERVER_CERT: base64.b64encode(server_cert).decode("ascii"),
                         }
                         return await self.async_step_pin()
@@ -419,39 +441,14 @@ class LeapmotorConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """Ask for the new password."""
         entry = self._get_reauth_entry()
-        errors: dict[str, str] = {}
-        detail = ""
         if user_input is not None:
+            self._changes = {CONF_PASSWORD: user_input[CONF_PASSWORD]}
             try:
-                _client, _vehicles, server_cert = await self._async_login(
-                    entry.data[CONF_USERNAME],
-                    user_input[CONF_PASSWORD],
-                    entry.data.get(CONF_BASE_URL) or DEFAULT_BASE_URL,
-                    entry.data[CONF_DEVICE_ID],
-                    entry.data[CONF_APP_CERT],
-                    entry.data[CONF_APP_KEY],
-                )
+                return await self._async_sign_in_again(entry)
             except LeapmotorError as err:
                 _LOGGER.warning("Leapmotor login failed: %s", err)
-                errors["base"] = self._login_error(err)
-                detail = str(err)
-            else:
-                return self.async_update_reload_and_abort(
-                    entry,
-                    data_updates={
-                        CONF_PASSWORD: user_input[CONF_PASSWORD],
-                        CONF_SERVER_CERT: base64.b64encode(server_cert).decode("ascii"),
-                    },
-                )
-        return self.async_show_form(
-            step_id="reauth_confirm",
-            data_schema=vol.Schema({vol.Required(CONF_PASSWORD): _PASSWORD}),
-            errors=errors,
-            description_placeholders={
-                "username": entry.data.get(CONF_USERNAME, ""),
-                "error": detail,
-            },
-        )
+                return self._account_form({"base": self._login_error(err)}, str(err))
+        return self._account_form({}, "")
 
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
@@ -460,51 +457,97 @@ class LeapmotorConfigFlow(ConfigFlow, domain=DOMAIN):
         entry = self._get_reconfigure_entry()
         if entry.data.get(CONF_DEMO):
             return self.async_abort(reason="demo_not_configurable")
-        errors: dict[str, str] = {}
-        detail = ""
         if user_input is not None:
-            cert, key = entry.data[CONF_APP_CERT], entry.data[CONF_APP_KEY]
             try:
                 material = await _async_certificate_from_input(self.hass, user_input)
             except LeapmotorCertificateError as err:
                 _LOGGER.debug("App certificate rejected: %s", err)
-                errors["base"] = "invalid_certificate"
-            else:
-                if material is not None:
-                    cert, key = material
-                password = user_input.get(CONF_PASSWORD) or entry.data[CONF_PASSWORD]
-                try:
-                    _client, _vehicles, server_cert = await self._async_login(
-                        entry.data[CONF_USERNAME],
-                        password,
-                        entry.data.get(CONF_BASE_URL) or DEFAULT_BASE_URL,
-                        entry.data[CONF_DEVICE_ID],
-                        cert,
-                        key,
-                    )
-                except LeapmotorError as err:
-                    _LOGGER.warning("Leapmotor login failed: %s", err)
-                    errors["base"] = self._login_error(err)
-                    detail = str(err)
-                else:
-                    return self.async_update_reload_and_abort(
-                        entry,
-                        data_updates={
-                            CONF_PASSWORD: password,
-                            CONF_APP_CERT: cert,
-                            CONF_APP_KEY: key,
-                            CONF_SERVER_CERT: base64.b64encode(server_cert).decode("ascii"),
-                        },
-                    )
+                return self._account_form({"base": "invalid_certificate"}, "")
+            self._changes = {
+                CONF_PASSWORD: user_input.get(CONF_PASSWORD) or entry.data[CONF_PASSWORD]
+            }
+            if material is not None:
+                self._changes[CONF_APP_CERT], self._changes[CONF_APP_KEY] = material
+            try:
+                return await self._async_sign_in_again(entry)
+            except LeapmotorError as err:
+                _LOGGER.warning("Leapmotor login failed: %s", err)
+                return self._account_form({"base": self._login_error(err)}, str(err))
+        return self._account_form({}, "")
+
+    async def async_step_server_certificate(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask before a different server certificate is trusted."""
+        assert self._presented is not None
+        if user_input is None:
+            info = describe_certificate(self._presented)
+            return self.async_show_form(
+                step_id="server_certificate",
+                data_schema=vol.Schema({}),
+                description_placeholders={
+                    "fingerprint": info.short_fingerprint,
+                    "issuer": info.issuer,
+                    "valid_until": info.not_after.date().isoformat(),
+                },
+            )
+        self._confirmed_certificate = self._presented
+        try:
+            return await self._async_sign_in_again(self._account_entry())
+        except LeapmotorError as err:
+            _LOGGER.warning("Leapmotor login failed: %s", err)
+            return self._account_form({"base": self._login_error(err)}, str(err))
+
+    def _account_entry(self) -> ConfigEntry:
+        if self.source == SOURCE_REAUTH:
+            return self._get_reauth_entry()
+        return self._get_reconfigure_entry()
+
+    def _account_form(self, errors: dict[str, str], detail: str) -> ConfigFlowResult:
+        """Show the form of the running reauthentication or reconfiguration."""
+        entry = self._account_entry()
+        placeholders = {"username": entry.data.get(CONF_USERNAME, ""), "error": detail}
+        if self.source == SOURCE_REAUTH:
+            return self.async_show_form(
+                step_id="reauth_confirm",
+                data_schema=vol.Schema({vol.Required(CONF_PASSWORD): _PASSWORD}),
+                errors=errors,
+                description_placeholders=placeholders,
+            )
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=vol.Schema({vol.Optional(CONF_PASSWORD): _PASSWORD, **CERTIFICATE_FIELDS}),
             errors=errors,
-            description_placeholders={
-                "username": entry.data.get(CONF_USERNAME, ""),
-                "error": detail,
-            },
+            description_placeholders=placeholders,
         )
+
+    async def _async_sign_in_again(self, entry: ConfigEntry) -> ConfigFlowResult:
+        """Sign in with the changed account data and store them.
+
+        The server has to present the pinned certificate. A different one is
+        shown to the user and only trusted after a confirmation; until then
+        nothing is sent to it, the password neither. Raises ``LeapmotorError``
+        when the sign-in fails.
+        """
+        verify, pinned = _stored_server_certificate(entry)
+        if self._confirmed_certificate is not None:
+            pinned = self._confirmed_certificate
+        client = self._make_client({**entry.data, **self._changes}, pinned=pinned, verify=verify)
+        if verify and pinned is None:
+            # No certificate stored for this account: show the current one first.
+            self._presented = await client.fetch_server_certificate()
+            return await self.async_step_server_certificate()
+        try:
+            await client.get_vehicles()
+        except LeapmotorServerIdentityError as err:
+            if err.presented is None:
+                raise
+            self._presented = err.presented
+            return await self.async_step_server_certificate()
+        updates = dict(self._changes)
+        if verify and pinned is not None:
+            updates[CONF_SERVER_CERT] = base64.b64encode(pinned).decode("ascii")
+        return self.async_update_reload_and_abort(entry, data_updates=updates)
 
 
 class LeapmotorOptionsFlow(OptionsFlowWithReload):
@@ -662,12 +705,13 @@ class LeapmotorOptionsFlow(OptionsFlowWithReload):
         """How the identity of the server is checked."""
         if user_input is not None:
             return self._save({CONF_TLS_MODE: user_input[CONF_TLS_MODE]})
+        current = self.config_entry.options.get(CONF_TLS_MODE, TLS_MODE_AUTO)
+        if current not in TLS_MODES:
+            # "strict" of version 1.0 means the same as "auto" now.
+            current = TLS_MODE_AUTO
         schema = vol.Schema(
             {
-                vol.Required(
-                    CONF_TLS_MODE,
-                    default=self.config_entry.options.get(CONF_TLS_MODE, TLS_MODE_AUTO),
-                ): SelectSelector(
+                vol.Required(CONF_TLS_MODE, default=current): SelectSelector(
                     SelectSelectorConfig(
                         options=TLS_MODES,
                         mode=SelectSelectorMode.LIST,

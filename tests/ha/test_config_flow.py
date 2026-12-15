@@ -22,8 +22,10 @@ from custom_components.leapmotor_cloud.api import (
     DEMO_VIN,
     LeapmotorAuthError,
     LeapmotorPinError,
+    LeapmotorServerIdentityError,
     VehicleInfo,
 )
+from custom_components.leapmotor_cloud.api.tls import describe_certificate
 from custom_components.leapmotor_cloud.const import DOMAIN
 
 from .conftest import unload
@@ -55,25 +57,50 @@ def _certificate() -> tuple[str, str]:
     )
 
 
+def _der_certificate() -> bytes:
+    cert, _key = _certificate()
+    return x509.load_pem_x509_certificate(cert.encode()).public_bytes(serialization.Encoding.DER)
+
+
+# The certificate the server presents now, and an older one.
+SERVER_CERT = _der_certificate()
+OLD_SERVER_CERT = _der_certificate()
+
+
 class FakeClient:
-    """Stands in for the cloud client during the flows."""
+    """Stands in for the cloud client during the flows.
+
+    Like the real client it only signs in when the server presents the pinned
+    certificate, unless verification is switched off.
+    """
 
     instances: list[FakeClient] = []
+    passwords_sent: list[str] = []
 
     def __init__(self, _http: Any, **kwargs: Any) -> None:
         self.kwargs = kwargs
         self.session = None
-        self.pinned: bytes | None = None
+        self.verify = kwargs.get("verify_server", True)
+        self.pinned: bytes | None = kwargs.get("pinned_certificate") if self.verify else None
         self.pin_checks: list[str] = []
         FakeClient.instances.append(self)
 
-    async def fetch_server_certificate(self) -> bytes:
-        return b"server-certificate"
+    @property
+    def pinned_certificate(self) -> bytes | None:
+        return self.pinned
 
-    def set_pinned_certificate(self, der: bytes) -> None:
-        self.pinned = der
+    async def fetch_server_certificate(self) -> bytes:
+        return SERVER_CERT
+
+    def set_pinned_certificate(self, der: bytes | None) -> None:
+        self.pinned = der if self.verify else None
 
     async def get_vehicles(self) -> list[VehicleInfo]:
+        if self.verify:
+            assert self.pinned is not None, "the password would go to an unverified server"
+            if self.pinned != SERVER_CERT:
+                raise LeapmotorServerIdentityError("Different certificate", presented=SERVER_CERT)
+        FakeClient.passwords_sent.append(self.kwargs["password"])
         if self.kwargs["password"] != "secret":
             raise LeapmotorAuthError("Incorrect account or password", code=21)
         return [VehicleInfo(vin=VIN, car_type="B10", nickname="Family car")]
@@ -87,6 +114,7 @@ class FakeClient:
 @pytest.fixture
 def fake_client() -> Iterator[type[FakeClient]]:
     FakeClient.instances = []
+    FakeClient.passwords_sent = []
     with (
         patch("custom_components.leapmotor_cloud.config_flow.LeapmotorCloudClient", FakeClient),
         patch("custom_components.leapmotor_cloud.async_setup_entry", AsyncMock(return_value=True)),
@@ -154,11 +182,11 @@ async def test_account_flow(hass: HomeAssistant, fake_client: type[FakeClient]) 
     data = result["data"]
     assert data["username"] == "Driver@Example.org" and data["password"] == "secret"
     assert data["app_cert"] == cert and data["app_key"] == key
-    assert base64.b64decode(data["server_cert"]) == b"server-certificate"
+    assert base64.b64decode(data["server_cert"]) == SERVER_CERT
     assert len(data["device_id"]) == 32
     assert result["options"] == {"pins": {VIN: "4711"}}
     assert result["result"].unique_id == "driver@example.org"
-    assert fake_client.instances[-1].pinned == b"server-certificate"
+    assert fake_client.instances[-1].pinned == SERVER_CERT
 
 
 async def test_account_flow_without_pin_and_duplicate(
@@ -211,7 +239,9 @@ async def test_too_many_wrong_pins_abort(
     assert result["type"] is FlowResultType.ABORT and result["reason"] == "pin_attempts"
 
 
-def _account_entry(cert: str, key: str) -> MockConfigEntry:
+def _account_entry(
+    cert: str, key: str, server_cert: bytes = SERVER_CERT, **options: Any
+) -> MockConfigEntry:
     return MockConfigEntry(
         domain=DOMAIN,
         unique_id="driver@example.org",
@@ -223,9 +253,9 @@ def _account_entry(cert: str, key: str) -> MockConfigEntry:
             "app_cert": cert,
             "app_key": key,
             "base_url": "https://example.invalid",
-            "server_cert": base64.b64encode(b"old").decode(),
+            "server_cert": base64.b64encode(server_cert).decode(),
         },
-        options={"pins": {VIN: "4711"}},
+        options={"pins": {VIN: "4711"}, **options},
     )
 
 
@@ -242,9 +272,60 @@ async def test_reauth(hass: HomeAssistant, fake_client: type[FakeClient]) -> Non
     )
     assert result["type"] is FlowResultType.ABORT and result["reason"] == "reauth_successful"
     assert entry.data["password"] == "secret"
-    assert base64.b64decode(entry.data["server_cert"]) == b"server-certificate"
+    assert base64.b64decode(entry.data["server_cert"]) == SERVER_CERT
+    # Only the stored certificate was accepted.
+    assert {client.kwargs["pinned_certificate"] for client in fake_client.instances} == {
+        SERVER_CERT
+    }
     # The device id is kept, so the backend sees the same "phone".
     assert fake_client.instances[-1].kwargs["device_id"] == "a" * 32
+
+
+async def test_reauth_asks_before_trusting_a_new_server_certificate(
+    hass: HomeAssistant, fake_client: type[FakeClient]
+) -> None:
+    cert, key = _certificate()
+    entry = _account_entry(cert, key, server_cert=OLD_SERVER_CERT)
+    entry.add_to_hass(hass)
+    result = await entry.start_reauth_flow(hass)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"password": "nope"})
+    # The server presents another certificate: nothing was sent, the password neither.
+    assert result["step_id"] == "server_certificate"
+    new = describe_certificate(SERVER_CERT)
+    placeholders = result["description_placeholders"]
+    assert placeholders["fingerprint"] == new.short_fingerprint
+    assert placeholders["issuer"] == new.issuer
+    assert placeholders["valid_until"] == new.not_after.date().isoformat()
+    assert fake_client.passwords_sent == []
+    assert fake_client.instances[-1].kwargs["pinned_certificate"] == OLD_SERVER_CERT
+
+    # Confirmed: now the password is checked, and a wrong one can be corrected.
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["step_id"] == "reauth_confirm"
+    assert result["errors"] == {"base": "invalid_auth"}
+    assert base64.b64decode(entry.data["server_cert"]) == OLD_SERVER_CERT
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"password": "secret"}
+    )
+    assert result["type"] is FlowResultType.ABORT and result["reason"] == "reauth_successful"
+    assert fake_client.passwords_sent == ["nope", "secret"]
+    assert entry.data["password"] == "secret"
+    assert base64.b64decode(entry.data["server_cert"]) == SERVER_CERT
+
+
+async def test_reauth_without_verification(
+    hass: HomeAssistant, fake_client: type[FakeClient]
+) -> None:
+    cert, key = _certificate()
+    entry = _account_entry(cert, key, server_cert=OLD_SERVER_CERT, tls_mode="off")
+    entry.add_to_hass(hass)
+    result = await entry.start_reauth_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"password": "secret"}
+    )
+    assert result["type"] is FlowResultType.ABORT and result["reason"] == "reauth_successful"
+    assert fake_client.instances[-1].kwargs["verify_server"] is False
+    assert base64.b64decode(entry.data["server_cert"]) == OLD_SERVER_CERT
 
 
 async def test_reconfigure(hass: HomeAssistant, fake_client: type[FakeClient]) -> None:
@@ -259,6 +340,54 @@ async def test_reconfigure(hass: HomeAssistant, fake_client: type[FakeClient]) -
     )
     assert result["type"] is FlowResultType.ABORT and result["reason"] == "reconfigure_successful"
     assert entry.data["app_cert"] == new_cert and entry.data["password"] == "secret"
+    assert fake_client.instances[-1].kwargs["pinned_certificate"] == SERVER_CERT
+
+
+async def test_reconfigure_with_a_new_server_certificate(
+    hass: HomeAssistant, fake_client: type[FakeClient]
+) -> None:
+    cert, key = _certificate()
+    entry = _account_entry(cert, key, server_cert=OLD_SERVER_CERT)
+    entry.add_to_hass(hass)
+    result = await entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"password": "secret"}
+    )
+    assert result["step_id"] == "server_certificate"
+    assert fake_client.passwords_sent == []
+
+    # Closing the dialog changes nothing.
+    hass.config_entries.flow.async_abort(result["flow_id"])
+    assert entry.data["password"] == "old"
+    assert base64.b64decode(entry.data["server_cert"]) == OLD_SERVER_CERT
+
+    result = await entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"password": "secret"}
+    )
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["type"] is FlowResultType.ABORT and result["reason"] == "reconfigure_successful"
+    assert entry.data["password"] == "secret"
+    assert base64.b64decode(entry.data["server_cert"]) == SERVER_CERT
+
+
+async def test_options_security(hass: HomeAssistant, fake_client: type[FakeClient]) -> None:
+    cert, key = _certificate()
+    # Version 1.0 also offered "strict", which now means the same as "auto".
+    entry = _account_entry(cert, key, tls_mode="strict")
+    entry.add_to_hass(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "security"}
+    )
+    assert result["step_id"] == "security"
+    field = next(key for key in result["data_schema"].schema if key == "tls_mode")
+    assert field.default() == "auto"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"tls_mode": "auto"}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options["tls_mode"] == "auto"
 
 
 async def test_options_polling(hass: HomeAssistant, demo_entry: MockConfigEntry) -> None:

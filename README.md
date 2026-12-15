@@ -86,9 +86,10 @@ The app itself only talks to the manufacturer's cloud, so this integration does 
 
 ### HACS (recommended)
 
-1. HACS → ⋮ → *Custom repositories* → add `https://github.com/VierNeunStein/ha-leapmotor-cloud`
-   as type *Integration*.
-2. Install **Leapmotor Cloud** and restart Home Assistant.
+Search for **Leapmotor Cloud** in HACS, install it and restart Home Assistant.
+
+If HACS does not find it, first add `https://github.com/VierNeunStein/ha-leapmotor-cloud` as a
+custom repository of type *Integration* (HACS → ⋮ → *Custom repositories*).
 
 ### Manual
 
@@ -180,9 +181,14 @@ automation:
 | `leapmotor_cloud.cancel_climate_schedule` | Remove all climate timers | ✓ |
 | `leapmotor_cloud.prepare_car` | Climate, seats, steering wheel and mirrors in one go | ✓ |
 | `leapmotor_cloud.send_destination` | Send a destination to the navigation | – |
-| `leapmotor_cloud.send_command` | Raw command by id, for experiments | optional |
+| `leapmotor_cloud.send_command` | Raw command by id, for experiments (administrators only) | optional |
 
 `device_id` is only needed when there are several vehicles.
+
+The vehicle only accepts complete settings. When an action or an entity changes one part of the
+charging schedule or of the air conditioning, the other parts keep their current values. If one
+of them is not known, nothing is sent and an error says so, instead of overwriting it with a
+guess.
 
 ## Polling and account safety
 
@@ -204,10 +210,12 @@ automation:
 
 ## Security and privacy
 
-- The server certificate is **pinned** at setup (the Leapmotor gateway uses a private CA). A
-  regular renewal shortly before expiry is accepted automatically; any other change has to be
-  confirmed in a repair dialog before anything is sent. Mode *strict* confirms every change,
-  mode *off* disables the check (not recommended).
+- The server certificate is **pinned** at setup (the Leapmotor gateway uses a private CA). Every
+  change, also a regular renewal, has to be confirmed with its fingerprint in a repair dialog
+  before anything is sent. Signing in again and reconfiguring check the pinned certificate as
+  well and ask the same way before the password is sent. Mode *off* disables the check (not
+  recommended).
+- The raw command action `send_command` is only available to administrators.
 - Password, PIN and certificates are stored in Home Assistant's config entry, the cloud session
   in a private storage file. Nothing is sent anywhere except to the Leapmotor cloud.
 - Diagnostics downloads remove VIN, position, account data, PINs and certificates.

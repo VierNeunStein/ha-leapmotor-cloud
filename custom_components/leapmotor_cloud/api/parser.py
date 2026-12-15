@@ -225,6 +225,8 @@ def charge_plan_complete(plan: dict[str, Any]) -> bool:
         and bool(plan.get("beginTime"))
         and bool(plan.get("endTime"))
         and bool(plan.get("cycles"))
+        and _int(plan.get("circulation")) is not None
+        and _int(plan.get("recharge")) is not None
     )
 
 

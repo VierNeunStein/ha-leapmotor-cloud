@@ -14,10 +14,12 @@ from homeassistant.components.climate import (
 )
 from homeassistant.const import ATTR_TEMPERATURE, UnitOfTemperature
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .api import RemoteCommand, commands
 from .api.const import RIGHT_CLIMATE
+from .const import DOMAIN
 from .coordinator import LeapmotorConfigEntry, LeapmotorCoordinator
 from .entity import LeapmotorEntity
 
@@ -42,6 +44,16 @@ _ACTION_TO_HVAC_ACTION = {
     "fan": HVACAction.FAN,
 }
 _ACTION_OF_MODE = {HVACMode.COOL: "cooling", HVACMode.HEAT: "heating", HVACMode.FAN_ONLY: "fan"}
+
+# Used only when the air conditioning is switched on and nothing is known yet.
+_DEFAULT_TEMPERATURE = 22
+_DEFAULT_FAN = 4
+
+
+def _first[T](*values: T | None) -> T | None:
+    """Return the first value that is known."""
+    return next((value for value in values if value is not None), None)
+
 
 # Home Assistant 2026.11 renamed the temperature members of climate entities.
 _NATIVE_TEMPERATURE = hasattr(ClimateEntity, "native_current_temperature")
@@ -169,31 +181,65 @@ class LeapmotorClimate(LeapmotorEntity, ClimateEntity):
 
     # -- commands ------------------------------------------------------------------
 
-    def _temperature(self) -> int:
-        value = self._target
-        if value is None:
-            value = self.state_data.get("climate_target_temperature")
-        if value is None:
-            value = 22
-        return int(max(commands.TEMPERATURE_MIN, min(commands.TEMPERATURE_MAX, round(value))))
+    def _settings(
+        self, *, temperature: float | None = None, fan: int | None = None
+    ) -> tuple[int, int, bool]:
+        """Return temperature, fan level and recirculation for a command.
 
-    def _fan_level(self) -> int:
-        level = self._fan or self.state_data.get("climate_fan_level") or 4
-        return int(max(commands.FAN_MIN, min(commands.FAN_MAX, level)))
+        The vehicle only accepts complete settings. While the air conditioning
+        runs, every setting that is not changed keeps the value the vehicle
+        reports (or, if it reports none, the value last set here). If a value
+        is still unknown, nothing is sent instead of a guess. Switching on
+        starts from the remembered settings, else from the usual defaults.
+        """
+        state = self.state_data
+        running = bool(state.get("climate_on"))
+        reported_target = state.get("climate_target_temperature")
+        reported_fan = state.get("climate_fan_level")
+        if reported_fan is not None and not commands.FAN_MIN <= reported_fan <= commands.FAN_MAX:
+            reported_fan = None
+        recirculate = state.get("climate_recirculation")
+        if temperature is None:
+            temperature = (
+                _first(reported_target, self._target)
+                if running
+                else _first(self._target, reported_target)
+            )
+        if fan is None:
+            fan = _first(reported_fan, self._fan) if running else _first(self._fan, reported_fan)
+        if running and None in (temperature, fan, recirculate):
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="climate_settings_unknown"
+            )
+        if temperature is None:
+            temperature = _DEFAULT_TEMPERATURE
+        if fan is None:
+            fan = _DEFAULT_FAN
+        return (
+            int(max(commands.TEMPERATURE_MIN, min(commands.TEMPERATURE_MAX, round(temperature)))),
+            int(max(commands.FAN_MIN, min(commands.FAN_MAX, fan))),
+            bool(recirculate),
+        )
 
     async def _send(self, command: RemoteCommand, optimistic: dict[str, Any]) -> None:
         await self.coordinator.async_send_command(self.vin, command, optimistic=optimistic)
 
-    async def _apply(self) -> None:
-        """Send the remembered settings to the vehicle."""
-        temperature, fan = self._temperature(), self._fan_level()
+    async def _apply(self, *, temperature: float | None = None, fan: int | None = None) -> None:
+        """Send the complete settings; only the given values are changed."""
+        temperature_c, fan_level, recirculate = self._settings(temperature=temperature, fan=fan)
         await self._send(
-            commands.climate(mode=_MODE_TO_API[self._mode], temperature=temperature, fan=fan),
+            commands.climate(
+                mode=_MODE_TO_API[self._mode],
+                temperature=temperature_c,
+                fan=fan_level,
+                recirculate=recirculate,
+            ),
             {
                 "climate_on": True,
                 "climate_action": _ACTION_OF_MODE[self._mode],
-                "climate_target_temperature": float(temperature),
-                "climate_fan_level": fan,
+                "climate_target_temperature": float(temperature_c),
+                "climate_fan_level": fan_level,
+                "climate_recirculation": recirculate,
                 "defrost": False,
             },
         )
@@ -222,25 +268,29 @@ class LeapmotorClimate(LeapmotorEntity, ClimateEntity):
 
     async def async_set_temperature(self, **kwargs: Any) -> None:
         """Set the temperature; while off it is only remembered."""
-        if (temperature := kwargs.get(ATTR_TEMPERATURE)) is not None:
-            self._target = float(temperature)
+        temperature = kwargs.get(ATTR_TEMPERATURE)
+        if temperature is not None:
+            temperature = self._target = float(temperature)
         mode = kwargs.get(ATTR_HVAC_MODE)
         if mode == HVACMode.OFF:
             await self.async_turn_off()
-        elif mode is not None:
-            await self.async_set_hvac_mode(mode)
+            return
+        if mode is not None:
+            self._mode = mode
+            self._preset = PRESET_NONE
         elif self.state_data.get("climate_on"):
             self._mode = self.hvac_mode or self._mode
-            await self._apply()
         else:
             self.async_write_ha_state()
+            return
+        await self._apply(temperature=temperature)
 
     async def async_set_fan_mode(self, fan_mode: str) -> None:
         """Set the fan level; while off it is only remembered."""
         self._fan = int(fan_mode)
         if self.state_data.get("climate_on"):
             self._mode = self.hvac_mode or self._mode
-            await self._apply()
+            await self._apply(fan=self._fan)
         else:
             self.async_write_ha_state()
 

@@ -65,6 +65,10 @@
           "cert_text": "Zertifikat (Text)",
           "key_text": "Privater Schlüssel (Text)"
         }
+      },
+      "server_certificate": {
+        "title": "Dem neuen Server-Zertifikat vertrauen?",
+        "description": "Der Leapmotor-Server zeigt ein anderes Zertifikat als das für dieses Konto gemerkte:\n\n- Fingerabdruck: `{fingerprint}`\n- Ausgestellt von: {issuer}\n- Gültig bis: {valid_until}\n\nBisher wurde nichts an den Server gesendet, auch nicht das Passwort. Leapmotor erneuert sein Zertifikat von Zeit zu Zeit; fahre nur fort, wenn du deiner Netzwerkverbindung vertraust. Sonst schließe diesen Dialog."
       }
     },
     "error": {
@@ -125,7 +129,7 @@
       },
       "security": {
         "title": "Server-Zertifikat",
-        "description": "Der Leapmotor-Server verwendet ein Zertifikat einer privaten Zertifizierungsstelle. Die Integration merkt sich das Zertifikat bei der Einrichtung und akzeptiert danach nur dieses (Zertifikats-Pinning).",
+        "description": "Der Leapmotor-Server verwendet ein Zertifikat einer privaten Zertifizierungsstelle. Die Integration merkt sich das Zertifikat bei der Einrichtung und akzeptiert danach nur dieses (Zertifikats-Pinning). Ein neues Zertifikat muss in einer Reparaturmeldung mit seinem Fingerabdruck bestätigt werden.",
         "data": {
           "tls_mode": "Prüfung"
         }
@@ -143,8 +147,7 @@
   "selector": {
     "tls_mode": {
       "options": {
-        "auto": "Gemerktes Zertifikat, reguläre Erneuerungen automatisch übernehmen (empfohlen)",
-        "strict": "Nur das gemerkte Zertifikat, jede Änderung bestätigen",
+        "auto": "Gemerktes Zertifikat, jede Änderung bestätigen (empfohlen)",
         "off": "Keine Prüfung (nicht empfohlen)"
       }
     },
@@ -573,7 +576,10 @@
       "message": "Bei diesem Modell lässt sich der Ladeplan nur im Fahrzeug oder in der App ändern."
     },
     "charge_plan_incomplete": {
-      "message": "Der aktuelle Ladeplan ist unvollständig. Bitte gib Beginn und Ende mit an, damit nichts geraten werden muss."
+      "message": "Der aktuelle Ladeplan konnte nicht vollständig gelesen werden. Es wurde nichts geändert, damit unbekannte Teile nicht mit geratenen Werten überschrieben werden. Bitte versuche es später noch einmal."
+    },
+    "climate_settings_unknown": {
+      "message": "Die aktuellen Einstellungen der Klimaanlage (Temperatur, Gebläsestufe oder Umluft) sind noch nicht bekannt. Es wurde nichts gesendet, damit sie nicht durch einen geratenen Wert geändert werden. Bitte versuche es nach der nächsten Aktualisierung noch einmal."
     },
     "not_plugged_in": {
       "message": "Das Ladekabel ist nicht eingesteckt."
@@ -592,7 +598,7 @@
         "step": {
           "confirm": {
             "title": "Dem neuen Zertifikat vertrauen?",
-            "description": "Der Leapmotor-Server zeigt jetzt ein anderes Zertifikat als das bei der Einrichtung gemerkte:\n\n- Fingerabdruck: `{fingerprint}`\n- Ausgestellt von: {issuer}\n- Gültig bis: {valid_until}\n\nDas gemerkte Zertifikat lief nicht bald ab, deshalb wird die Änderung nicht automatisch übernommen. Bis zu deiner Entscheidung werden keine Daten an den Server gesendet. Bestätige nur, wenn du deiner Netzwerkverbindung vertraust."
+            "description": "Der Leapmotor-Server zeigt jetzt ein anderes Zertifikat als das bei der Einrichtung gemerkte:\n\n- Fingerabdruck: `{fingerprint}`\n- Ausgestellt von: {issuer}\n- Gültig bis: {valid_until}\n\nEin neues Zertifikat wird nie automatisch übernommen, auch keine reguläre Erneuerung. Bis zu deiner Entscheidung werden keine Daten an den Server gesendet. Bestätige nur, wenn du deiner Netzwerkverbindung vertraust."
           }
         },
         "abort": {
@@ -814,7 +820,7 @@
     },
     "send_command": {
       "name": "Rohbefehl senden",
-      "description": "Sendet einen Fernbefehl über seine Nummer. Für Experimente mit Funktionen, die die Integration noch nicht abdeckt. Mit Vorsicht verwenden.",
+      "description": "Sendet einen Fernbefehl über seine Nummer. Für Experimente mit Funktionen, die die Integration noch nicht abdeckt. Nur für Administratoren. Mit Vorsicht verwenden.",
       "fields": {
         "device_id": {
           "name": "Fahrzeug",

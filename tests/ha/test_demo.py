@@ -4,16 +4,17 @@ from __future__ import annotations
 
 from datetime import timedelta
 import json
+from unittest.mock import AsyncMock, patch
 
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.core import Context, HomeAssistant
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, Unauthorized
 from homeassistant.helpers import device_registry as dr, issue_registry as ir
 from homeassistant.helpers.json import ExtendedJSONEncoder
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import MockConfigEntry, MockUser
 
-from custom_components.leapmotor_cloud.api import DEMO_VIN
+from custom_components.leapmotor_cloud.api import DEMO_VIN, LeapmotorConnectionError
 from custom_components.leapmotor_cloud.const import DOMAIN
 from custom_components.leapmotor_cloud.diagnostics import async_get_config_entry_diagnostics
 
@@ -267,6 +268,103 @@ async def test_services(hass: HomeAssistant, demo_entry: MockConfigEntry) -> Non
         await hass.services.async_call(
             DOMAIN, "refresh", {"device_id": "does-not-exist"}, blocking=True
         )
+
+
+async def test_raw_commands_are_for_administrators(
+    hass: HomeAssistant,
+    demo_entry: MockConfigEntry,
+    hass_admin_user: MockUser,
+    hass_read_only_user: MockUser,
+) -> None:
+    client = demo_entry.runtime_data.client
+    data = {"command_id": 120, "content": {"value": "true"}}
+    requests = client.request_count
+    with pytest.raises(Unauthorized):
+        await hass.services.async_call(
+            DOMAIN,
+            "send_command",
+            data,
+            blocking=True,
+            context=Context(user_id=hass_read_only_user.id),
+        )
+    assert client.request_count == requests
+    await hass.services.async_call(
+        DOMAIN, "send_command", data, blocking=True, context=Context(user_id=hass_admin_user.id)
+    )
+    assert client.request_count > requests
+    # Other actions stay available to every user.
+    await hass.services.async_call(
+        DOMAIN, "refresh", {}, blocking=True, context=Context(user_id=hass_read_only_user.id)
+    )
+
+
+async def test_charge_plan_is_never_guessed(
+    hass: HomeAssistant, demo_entry: MockConfigEntry
+) -> None:
+    coordinator = demo_entry.runtime_data
+    client = coordinator.client
+    plan = dict(client._s["plan"])
+    limit = entity_id(hass, "number", "charge_limit")
+    state = coordinator.data[DEMO_VIN].state
+
+    # Parts of the plan are missing in the status and the stored plan cannot be read.
+    for missing in ("charge_schedule_enabled", "charge_schedule_recharge"):
+        known = state[missing]
+        state[missing] = None
+        requests = client.request_count
+        with (
+            patch.object(
+                client, "get_charge_plan", AsyncMock(side_effect=LeapmotorConnectionError("down"))
+            ),
+            pytest.raises(ServiceValidationError) as err,
+        ):
+            await call(hass, "number", "set_value", limit, value=70)
+        assert err.value.translation_key == "charge_plan_incomplete"
+        assert client._s["plan"] == plan
+        assert client.request_count == requests
+        state[missing] = known
+
+    # When the stored plan can be read, the missing part is taken from there.
+    state["charge_schedule_recharge"] = None
+    await call(hass, "number", "set_value", limit, value=70)
+    assert client._s["plan"] == {**plan, "percent": 70}
+
+
+async def test_climate_keeps_settings_it_does_not_change(
+    hass: HomeAssistant, demo_entry: MockConfigEntry
+) -> None:
+    coordinator = demo_entry.runtime_data
+    client = coordinator.client
+    climate = entity_id(hass, "climate", "climate")
+    await hass.services.async_call(
+        DOMAIN,
+        "set_climate",
+        {"mode": "heat", "temperature": 23, "fan_level": 3, "recirculate": True},
+        blocking=True,
+    )
+    await coordinator.async_refresh()
+    assert hass.states.get(climate).attributes["recirculation"] is True
+
+    # While it runs, a setting that is not known is not replaced by a guess.
+    state = coordinator.data[DEMO_VIN].state
+    for missing in ("climate_recirculation", "climate_target_temperature"):
+        known = state[missing]
+        state[missing] = None
+        requests = client.request_count
+        with pytest.raises(HomeAssistantError) as err:
+            await call(hass, "climate", "set_fan_mode", climate, fan_mode="2")
+        assert err.value.translation_key == "climate_settings_unknown"
+        assert client.request_count == requests
+        state[missing] = known
+    assert (client._s["climate_temp"], client._s["climate_fan"]) == (23.0, 3)
+
+    # Every change keeps the other settings the vehicle reports.
+    await call(hass, "climate", "set_temperature", climate, temperature=25)
+    assert (client._s["climate_temp"], client._s["climate_fan"]) == (25.0, 3)
+    assert client._s["climate_recirc"] is True
+    await call(hass, "climate", "set_fan_mode", climate, fan_mode="5")
+    assert (client._s["climate_temp"], client._s["climate_fan"]) == (25.0, 5)
+    assert client._s["climate_recirc"] is True
 
 
 async def test_demo_scenarios(hass: HomeAssistant, demo_entry: MockConfigEntry) -> None:

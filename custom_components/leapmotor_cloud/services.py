@@ -16,6 +16,7 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv, device_registry as dr
+from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.util import dt as dt_util
 import voluptuous as vol
 
@@ -190,6 +191,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
                 "climate_action": "defrost" if arguments["defrost"] else action,
                 "climate_target_temperature": float(arguments["temperature"]),
                 "climate_fan_level": arguments["fan"],
+                "climate_recirculation": arguments["recirculate"],
             },
         )
 
@@ -234,6 +236,8 @@ def async_setup_services(hass: HomeAssistant) -> None:
                 climate_on=True,
                 climate_action="defrost" if arguments["defrost"] else action,
                 climate_target_temperature=float(arguments["temperature"]),
+                climate_fan_level=arguments["fan"],
+                climate_recirculation=arguments["recirculate"],
             )
         if data[ATTR_STEERING_WHEEL]:
             expected["steering_wheel_heat"] = True
@@ -296,6 +300,9 @@ def async_setup_services(hass: HomeAssistant) -> None:
         (SERVICE_CANCEL_CLIMATE_SCHEDULE, cancel_climate_schedule, SCHEMA_DEVICE),
         (SERVICE_PREPARE_CAR, prepare_car, SCHEMA_PREPARE_CAR),
         (SERVICE_SEND_DESTINATION, send_destination, SCHEMA_SEND_DESTINATION),
-        (SERVICE_SEND_COMMAND, send_command, SCHEMA_SEND_COMMAND),
     ):
         hass.services.async_register(DOMAIN, name, handler, schema=schema)
+    # A raw command can do anything the app can, with the stored PIN: administrators only.
+    async_register_admin_service(
+        hass, DOMAIN, SERVICE_SEND_COMMAND, send_command, schema=SCHEMA_SEND_COMMAND
+    )

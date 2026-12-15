@@ -18,7 +18,6 @@ import logging
 import time
 from typing import Any
 
-from homeassistant.components import persistent_notification
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_UNIT_OF_MEASUREMENT, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import CALLBACK_TYPE, Event, EventStateChangedData, HomeAssistant, callback
@@ -68,7 +67,6 @@ from .const import (
     ACTIVITY_HOLD,
     BATTERY_CAPACITY,
     BATTERY_CAPACITY_REEV,
-    CERT_RENEWAL_WINDOW_DAYS,
     CHARGER_REFRESH_DELAY,
     COMMAND_REFRESH_DELAYS,
     CONF_CHARGER_POWER_ENTITY,
@@ -78,8 +76,6 @@ from .const import (
     CONF_INTERVAL_HISTORY,
     CONF_INTERVAL_IDLE,
     CONF_PINS,
-    CONF_SERVER_CERT,
-    CONF_TLS_MODE,
     DAILY_DATA_INTERVAL,
     DEFAULT_CHARGER_POWER_THRESHOLD,
     DEFAULT_DAILY_REQUEST_LIMIT,
@@ -97,8 +93,6 @@ from .const import (
     MIN_REFRESH_GAP,
     OPTIMISTIC_TTL,
     RATE_LIMIT_PAUSE,
-    TLS_MODE_AUTO,
-    TLS_MODE_STRICT,
     VEHICLE_LIST_INTERVAL,
 )
 from .picture_store import load_pictures, picture_root, store_pictures
@@ -151,7 +145,6 @@ class LeapmotorCoordinator(DataUpdateCoordinator[dict[str, VehicleData]]):
         self.interval_idle = int(options.get(CONF_INTERVAL_IDLE, DEFAULT_INTERVAL_IDLE))
         self.interval_history = int(options.get(CONF_INTERVAL_HISTORY, DEFAULT_INTERVAL_HISTORY))
         self.daily_limit = int(options.get(CONF_DAILY_REQUEST_LIMIT, DEFAULT_DAILY_REQUEST_LIMIT))
-        self.tls_mode = str(options.get(CONF_TLS_MODE, TLS_MODE_AUTO))
         self.pins: dict[str, str] = {
             str(vin): str(pin) for vin, pin in (options.get(CONF_PINS) or {}).items() if pin
         }
@@ -681,7 +674,12 @@ class LeapmotorCoordinator(DataUpdateCoordinator[dict[str, VehicleData]]):
         start: Any = None,
         end: Any = None,
     ) -> CommandResult:
-        """Change parts of the charging plan while keeping the rest of it."""
+        """Change parts of the charging plan while keeping the rest of it.
+
+        The vehicle only accepts the whole plan. Every part that is not changed
+        here must be known: if one could not be read, nothing is sent, because
+        the command would overwrite it with a guess.
+        """
         vehicle = self.vehicle(vin)
         if vehicle.info.model in LEGACY_MODELS:
             raise ServiceValidationError(
@@ -715,24 +713,30 @@ class LeapmotorCoordinator(DataUpdateCoordinator[dict[str, VehicleData]]):
             except (TypeError, ValueError):
                 return None
 
-        new_limit = limit if limit is not None else _number(plan.get("percent"))
-        new_enabled = enabled if enabled is not None else bool(_number(plan.get("isEnable")))
-        new_start = start if start is not None else plan.get("beginTime")
-        new_end = end if end is not None else plan.get("endTime")
-        if new_limit is None or (new_enabled and not (new_start and new_end)):
-            # Guessing the missing part could silently change the user's plan.
+        stored_enabled = _number(plan.get("isEnable"))
+        if enabled is None and stored_enabled in (0, 1):
+            enabled = bool(stored_enabled)
+        if limit is None:
+            limit = _number(plan.get("percent"))
+        start = start if start is not None else plan.get("beginTime") or None
+        end = end if end is not None else plan.get("endTime") or None
+        cycles = plan.get("cycles") or None
+        circulation = _number(plan.get("circulation"))
+        recharge = _number(plan.get("recharge"))
+        if None in (enabled, limit, start, end, cycles, circulation, recharge):
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="charge_plan_incomplete"
             )
+        assert enabled is not None and limit is not None
         try:
             command = commands.charge_plan(
-                enabled=new_enabled,
-                limit_percent=int(new_limit),
-                start=new_start or "22:00",
-                end=new_end or "06:00",
-                cycles=plan.get("cycles"),
-                circulation=_number(plan.get("circulation")) or 0,
-                recharge=_number(plan.get("recharge")) or 0,
+                enabled=enabled,
+                limit_percent=limit,
+                start=start,
+                end=end,
+                cycles=str(cycles),
+                circulation=circulation or 0,
+                recharge=recharge or 0,
             )
         except ValueError as err:
             raise ServiceValidationError(str(err)) from err
@@ -740,10 +744,10 @@ class LeapmotorCoordinator(DataUpdateCoordinator[dict[str, VehicleData]]):
             vin,
             command,
             optimistic={
-                "charge_limit": int(new_limit),
-                "charge_schedule_enabled": new_enabled,
-                "charge_schedule_start": commands.normalize_clock(new_start or "22:00"),
-                "charge_schedule_end": commands.normalize_clock(new_end or "06:00"),
+                "charge_limit": limit,
+                "charge_schedule_enabled": enabled,
+                "charge_schedule_start": commands.normalize_clock(start),
+                "charge_schedule_end": commands.normalize_clock(end),
             },
         )
 
@@ -812,44 +816,18 @@ class LeapmotorCoordinator(DataUpdateCoordinator[dict[str, VehicleData]]):
     async def _async_server_certificate_changed(
         self, previous: bytes | None, presented: bytes
     ) -> bool:
-        """Decide whether a new server certificate may be trusted."""
-        new = describe_certificate(presented)
-        accept = previous is None
-        reason = "first contact"
-        if previous is not None and self.tls_mode != TLS_MODE_STRICT:
-            old = describe_certificate(previous)
-            remaining = old.not_after - dt_util.utcnow()
-            if remaining <= timedelta(days=CERT_RENEWAL_WINDOW_DAYS):
-                # The pinned certificate was about to expire: a regular renewal.
-                accept = True
-                reason = "regular renewal"
-        if accept:
-            _LOGGER.warning(
-                "Trusting new Leapmotor server certificate %s, valid until %s (%s)",
-                new.short_fingerprint,
-                new.not_after.date(),
-                reason,
-            )
-            self.hass.config_entries.async_update_entry(
-                self.config_entry,
-                data={
-                    **self.config_entry.data,
-                    CONF_SERVER_CERT: base64.b64encode(presented).decode("ascii"),
-                },
-            )
-            if previous is not None:
-                persistent_notification.async_create(
-                    self.hass,
-                    (
-                        "The Leapmotor server renewed its certificate. The new one "
-                        f"(`{new.short_fingerprint}`, valid until {new.not_after.date()}) "
-                        "is trusted from now on."
-                    ),
-                    title="Leapmotor Cloud",
-                    notification_id=f"{DOMAIN}_certificate_{self.config_entry.entry_id}",
-                )
-            return True
+        """Never trust a different server certificate without the user.
 
+        Also a regular renewal has to be confirmed in the repair dialog, which
+        shows the fingerprint. Until then nothing is sent to the server.
+        """
+        new = describe_certificate(presented)
+        _LOGGER.warning(
+            "The Leapmotor server presents a different certificate (%s, valid until %s); "
+            "it is only trusted after a confirmation in the repair dialog",
+            new.short_fingerprint,
+            new.not_after.date(),
+        )
         self.pending_certificate = presented
         self._create_issue(
             ISSUE_SERVER_CERT,

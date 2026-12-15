@@ -84,9 +84,11 @@ Bluetooth-Protokoll). Auch die App spricht nur mit der Cloud des Herstellers.
 
 ### HACS (empfohlen)
 
-1. HACS → ⋮ → *Benutzerdefinierte Repositorys* → `https://github.com/VierNeunStein/ha-leapmotor-cloud`
-   als Typ *Integration* hinzufügen.
-2. **Leapmotor Cloud** installieren und Home Assistant neu starten.
+In HACS nach **Leapmotor Cloud** suchen, installieren und Home Assistant neu starten.
+
+Findet HACS die Integration nicht, zuerst `https://github.com/VierNeunStein/ha-leapmotor-cloud`
+als benutzerdefiniertes Repository vom Typ *Integration* hinzufügen (HACS → ⋮ →
+*Benutzerdefinierte Repositorys*).
 
 ### Manuell
 
@@ -153,11 +155,19 @@ wird nach 8 s, 30 s und 90 s nachgesehen.
 
 ## Sicherheit und Datenschutz
 
-Das Server-Zertifikat wird bei der Einrichtung **gepinnt**. Eine reguläre Erneuerung kurz vor
-Ablauf wird automatisch übernommen, jede andere Änderung muss bestätigt werden, bevor etwas
-gesendet wird. Passwort, PIN und Zertifikate liegen im Config-Entry von Home Assistant, die
-Cloud-Sitzung in einer privaten Speicherdatei. Diagnose-Downloads entfernen FIN, Position,
-Kontodaten, PINs und Zertifikate.
+Das Server-Zertifikat wird bei der Einrichtung **gepinnt**. Jede Änderung, auch eine reguläre
+Erneuerung, muss mit ihrem Fingerabdruck in einem Reparaturdialog bestätigt werden, bevor etwas
+gesendet wird. Neuanmeldung und Neukonfiguration prüfen das gepinnte Zertifikat ebenfalls und
+fragen genauso nach, bevor das Passwort gesendet wird. Die Aktion `send_command` (Rohbefehl)
+dürfen nur Administratoren verwenden.
+
+Ändert eine Aktion oder Entität nur einen Teil des Ladeplans oder der Klimaanlage, behalten die
+übrigen Teile ihre aktuellen Werte. Ist einer davon unbekannt, wird nichts gesendet, statt ihn
+mit einem geratenen Wert zu überschreiben.
+
+Passwort, PIN und Zertifikate liegen im Config-Entry von Home Assistant, die Cloud-Sitzung in
+einer privaten Speicherdatei. Diagnose-Downloads entfernen FIN, Position, Kontodaten, PINs und
+Zertifikate.
 
 ## Credits
 

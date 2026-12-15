@@ -156,29 +156,16 @@ async def test_cloud_vehicle(hass: HomeAssistant, cloud: MockCloud) -> None:
         assert not (picture_root(hass) / picture_key(cloud.vin)).exists()
 
 
-async def test_renewed_server_certificate_is_trusted(hass: HomeAssistant, cloud: MockCloud) -> None:
-    # The test certificates expire within 30 days: a new one counts as a regular renewal.
-    entry = make_entry(cloud)
-    await cloud.replace_server_certificate()
-    entry.add_to_hass(hass)
-    try:
-        assert await hass.config_entries.async_setup(entry.entry_id)
-        await hass.async_block_till_done()
-        assert entry.state is ConfigEntryState.LOADED
-        assert base64.b64decode(entry.data["server_cert"]) == cloud.server_cert_der
-        assert (
-            hass.states.get("persistent_notification.leapmotor_cloud_certificate_" + entry.entry_id)
-            is None
-        )
-    finally:
-        await unload(hass, entry)
-
-
+@pytest.mark.parametrize("options", [{}, {"tls_mode": "auto"}, {"tls_mode": "strict"}])
 async def test_changed_server_certificate_is_not_trusted(
-    hass: HomeAssistant, cloud: MockCloud
+    hass: HomeAssistant, cloud: MockCloud, options: dict[str, str]
 ) -> None:
-    entry = make_entry(cloud, tls_mode="strict")
+    # The pinned test certificate expires within 30 days, so the new one looks like a
+    # regular renewal. It is not trusted without the user either.
+    entry = make_entry(cloud, **options)
+    pinned = cloud.server_cert_der
     await cloud.replace_server_certificate()
+    assert cloud.server_cert_der != pinned
     entry.add_to_hass(hass)
     try:
         await hass.config_entries.async_setup(entry.entry_id)
@@ -190,6 +177,7 @@ async def test_changed_server_certificate_is_not_trusted(
             DOMAIN, f"server_certificate_changed_{entry.entry_id}"
         )
         assert issue is not None and issue.is_fixable
+        assert base64.b64decode(entry.data["server_cert"]) == pinned
 
         # The user trusts the new certificate in the repair flow.
         from custom_components.leapmotor_cloud.repairs import async_create_fix_flow

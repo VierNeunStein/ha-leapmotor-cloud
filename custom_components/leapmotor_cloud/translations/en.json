@@ -65,6 +65,10 @@
           "cert_text": "Certificate (text)",
           "key_text": "Private key (text)"
         }
+      },
+      "server_certificate": {
+        "title": "Trust the new server certificate?",
+        "description": "The Leapmotor server presents a different certificate than the one remembered for this account:\n\n- Fingerprint: `{fingerprint}`\n- Issued by: {issuer}\n- Valid until: {valid_until}\n\nNothing has been sent to the server yet, the password neither. Leapmotor renews its certificate from time to time; only continue if you trust your network connection. Otherwise close this dialog."
       }
     },
     "error": {
@@ -125,7 +129,7 @@
       },
       "security": {
         "title": "Server certificate",
-        "description": "The Leapmotor server uses a certificate of a private certificate authority. The integration remembers the certificate during setup and afterwards only accepts that one (certificate pinning).",
+        "description": "The Leapmotor server uses a certificate of a private certificate authority. The integration remembers the certificate during setup and afterwards only accepts that one (certificate pinning). A new certificate has to be confirmed in a repair message, with its fingerprint.",
         "data": {
           "tls_mode": "Verification"
         }
@@ -143,8 +147,7 @@
   "selector": {
     "tls_mode": {
       "options": {
-        "auto": "Pinned certificate, accept regular renewals automatically (recommended)",
-        "strict": "Pinned certificate only, confirm every change",
+        "auto": "Pinned certificate, confirm every change (recommended)",
         "off": "No verification (not recommended)"
       }
     },
@@ -573,7 +576,10 @@
       "message": "On this model the charging schedule can only be changed in the vehicle or the app."
     },
     "charge_plan_incomplete": {
-      "message": "The current charging schedule is incomplete. Please give start and end time as well, so that nothing has to be guessed."
+      "message": "The current charging schedule could not be read completely. Nothing was changed, so that the parts that are not known are not overwritten with guesses. Please try again later."
+    },
+    "climate_settings_unknown": {
+      "message": "The current settings of the air conditioning (temperature, fan level or recirculation) are not known yet. Nothing was sent, so that they are not changed by a guess. Please try again after the next update."
     },
     "not_plugged_in": {
       "message": "The charging cable is not connected."
@@ -592,7 +598,7 @@
         "step": {
           "confirm": {
             "title": "Trust the new certificate?",
-            "description": "The Leapmotor server now presents a different certificate than the one remembered during setup:\n\n- Fingerprint: `{fingerprint}`\n- Issued by: {issuer}\n- Valid until: {valid_until}\n\nThe remembered certificate was not about to expire, so the change is not accepted automatically. Until you decide, no data is sent to the server. Only confirm if you trust your network connection."
+            "description": "The Leapmotor server now presents a different certificate than the one remembered during setup:\n\n- Fingerprint: `{fingerprint}`\n- Issued by: {issuer}\n- Valid until: {valid_until}\n\nA new certificate is never trusted automatically, also not a regular renewal. Until you decide, no data is sent to the server. Only confirm if you trust your network connection."
           }
         },
         "abort": {
@@ -814,7 +820,7 @@
     },
     "send_command": {
       "name": "Send raw command",
-      "description": "Sends a remote command by its numeric id. For experiments with functions the integration does not cover yet. Use with care.",
+      "description": "Sends a remote command by its numeric id. For experiments with functions the integration does not cover yet. Only administrators can use it. Use with care.",
       "fields": {
         "device_id": {
           "name": "Vehicle",
