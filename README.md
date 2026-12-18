@@ -76,10 +76,13 @@ The app itself only talks to the manufacturer's cloud, so this integration does 
   second account and share the vehicle with it in the app. Using the same account in Home
   Assistant and on the phone can log the phone out.
 - The **app certificate** (`app_cert.pem` and `app_key.pem`). The Leapmotor cloud only
-  accepts connections that present the client certificate of the official app. It is **not**
-  included in this repository. It is the same for every user and is published by the
-  community projects linked under [Credits](#credits). Check the legal situation in your
-  country before using it.
+  accepts connections that present the client certificate of the official app. There is no
+  official way to get it, and it is **not** included in this repository. It is the same for
+  every user and identifies the app, not you. The community project markoceri/leapmotor-api
+  describes where to get it ([section *Certificates*](https://github.com/markoceri/leapmotor-api#certificates)).
+  Setup checks that the certificate and the key belong together. Check the legal situation in
+  your country before using it, and don't accept certificate files that strangers send you
+  privately.
 - The vehicle PIN (only for commands; data works without it)
 
 ## Installation

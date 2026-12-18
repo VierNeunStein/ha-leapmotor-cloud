@@ -75,9 +75,12 @@ Bluetooth-Protokoll). Auch die App spricht nur mit der Cloud des Herstellers.
   ein zweites Konto anlegen und das Fahrzeug in der App damit teilen. Dasselbe Konto in Home
   Assistant und auf dem Handy kann das Handy abmelden.
 - Das **App-Zertifikat** (`app_cert.pem` und `app_key.pem`). Die Leapmotor-Cloud akzeptiert
-  nur Verbindungen mit dem Client-Zertifikat der offiziellen App. Es ist **nicht** Teil dieses
-  Repositorys, für alle Nutzer gleich und wird von den unter [Credits](#credits) genannten
-  Community-Projekten bereitgestellt. Prüfe die rechtliche Lage in deinem Land.
+  nur Verbindungen mit dem Client-Zertifikat der offiziellen App. Einen offiziellen Weg, es zu
+  bekommen, gibt es nicht, und es ist **nicht** Teil dieses Repositorys. Es ist für alle Nutzer
+  gleich und weist die App aus, nicht dich. Woher man es bekommt, beschreibt das
+  Community-Projekt markoceri/leapmotor-api ([Abschnitt *Certificates*](https://github.com/markoceri/leapmotor-api#certificates)).
+  Die Einrichtung prüft, ob Zertifikat und Schlüssel zusammenpassen. Prüfe die rechtliche Lage
+  in deinem Land und nimm keine Zertifikatsdateien an, die dir Fremde privat schicken.
 - Die Fahrzeug-PIN (nur für Befehle; Daten funktionieren ohne)
 
 ## Installation
