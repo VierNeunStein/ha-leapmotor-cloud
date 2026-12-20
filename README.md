@@ -123,20 +123,28 @@ strategy:
   # optional:
   wallbox_entity: sensor.wallbox_power
   solar_entity: sensor.pv_power
+  design: app          # or animated (default)
 ```
 
 The strategy creates a view per vehicle (vehicle, charging, climate, status, map, statistics,
 history) and a view with all entities. When a real vehicle exists, the simulated one is hidden.
 
+There are two designs. `animated` (the default) follows your Home Assistant theme. `app` looks
+like the Leapmotor app, always light: the start page with range, round buttons and climate tile,
+the charging centre and the temperature control with the cabin from above. Choose it under ⋮ →
+*Edit dashboard*, or per card in the card editor. As in the app, heating/cooling mode and fan speed
+have no buttons of their own there: tap the set temperature to change them. App functions without
+an entity in Home Assistant (Bluetooth key, climate schedules) are not shown.
+
 The cards can also be used on their own (all have a visual editor):
 
 | Card | Options |
 |---|---|
-| `custom:leapmotor-vehicle-card` | `device_id`, `show_picture`, `image` |
-| `custom:leapmotor-charging-card` | `device_id`, `wallbox_entity`, `solar_entity` |
-| `custom:leapmotor-climate-card` | `device_id` |
-| `custom:leapmotor-status-card` | `device_id`, `show_picture`, `image` |
-| `custom:leapmotor-stats-card` | `device_id` |
+| `custom:leapmotor-vehicle-card` | `device_id`, `design`, `show_picture`, `image` |
+| `custom:leapmotor-charging-card` | `device_id`, `design`, `wallbox_entity`, `solar_entity` |
+| `custom:leapmotor-climate-card` | `device_id`, `design` |
+| `custom:leapmotor-status-card` | `device_id`, `design`, `show_picture`, `image` |
+| `custom:leapmotor-stats-card` | `device_id`, `design` |
 
 Without `device_id` the first vehicle is used. `image` replaces the app pictures with an own
 picture (URL, e.g. `/local/my-car.png` for a file in `config/www`); `show_picture: false` turns

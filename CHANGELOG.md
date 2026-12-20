@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.0
+
+- Two designs to choose from: the animated cards as before (`animated`, still the default) and
+  a light one modelled on the Leapmotor app (`app`), with its start page, charging centre and
+  temperature control. The option `design` can be set for the whole dashboard or per card.
+- The dashboard strategy has a visual editor (*Edit dashboard*): design, wallbox and solar
+  sensor, and the vehicle picture can be set without YAML.
+- Climate card: a temperature that was just set is still sent when you leave the dashboard right
+  after it.
+
 ## 1.1.0
 
 Changes from the review for the HACS default list:

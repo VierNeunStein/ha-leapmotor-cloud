@@ -7,7 +7,7 @@
  */
 
 const DOMAIN = "leapmotor_cloud";
-const VERSION = "1.0.0";
+const VERSION = "1.2.0";
 const DOCS_URL = "https://github.com/VierNeunStein/ha-leapmotor-cloud";
 
 const STRINGS = {
@@ -111,6 +111,39 @@ const STRINGS = {
     open: "open",
     closed: "closed",
     level: "Level",
+    app_updated: "Status update {time}",
+    app_today: "{time} today",
+    app_doors_locked: "Doors locked",
+    app_doors_unlocked: "Doors unlocked",
+    app_charging_center: "Charging centre",
+    app_charging_left: "{time} remaining, charge to {limit} %",
+    app_time_left: "{time} left",
+    app_driving: "Driving",
+    app_trunk: "Boot",
+    app_sunshade: "Sunshade",
+    app_preheat: "Battery preheating",
+    app_find: "Find vehicle by horn",
+    app_sentry: "Sentry",
+    app_page: "Page {page}",
+    app_state: "Vehicle status",
+    app_all_closed: "Everything closed",
+    app_mileage: "Total mileage",
+    app_show_energy: "Show energy consumption",
+    app_cabin: "Internal temperature control",
+    app_cabin_temp: "Inside temperature {temp}",
+    app_ac: "A/C switch",
+    app_fast_cool: "Fast cooling",
+    app_fast_heat: "Fast heating",
+    app_defrost: "Windscreen defrosting",
+    app_cabin_note: "Remote climate control switches itself off after 20 minutes to save energy.",
+    app_unlock_charger: "Unlock the charger",
+    app_limit: "Charging upper limit",
+    app_optimum: "Optimum: {value} %",
+    app_schedule: "Charging plan",
+    app_schedule_hint: "While the cable is connected, the car charges every day in this period (slow charging only).",
+    app_preheat_hint: "Warms the battery in cold weather and stops on its own at the right temperature.",
+    app_station: "Charging station",
+    app_charge_data: "Charging data",
   },
   de: {
     vehicle: "Fahrzeug",
@@ -212,10 +245,54 @@ const STRINGS = {
     open: "offen",
     closed: "zu",
     level: "Stufe",
+    app_updated: "Statusupdate {time}",
+    app_today: "{time} Heute",
+    app_doors_locked: "Türen verriegelt",
+    app_doors_unlocked: "Türen entriegelt",
+    app_charging_center: "Ladezentrum",
+    app_charging_left: "Noch {time}, lädt bis {limit} %",
+    app_time_left: "Noch {time}",
+    app_driving: "Fahrt",
+    app_trunk: "Kofferraum",
+    app_sunshade: "Sonnenblende",
+    app_preheat: "Vorwärmen der Batterie",
+    app_find: "Fahrzeug per Hupe orten",
+    app_sentry: "Wächter",
+    app_page: "Seite {page}",
+    app_state: "Fahrzeugzustand",
+    app_all_closed: "Alles geschlossen",
+    app_mileage: "Gesamtlaufleistung",
+    app_show_energy: "Energieverbrauch anzeigen",
+    app_cabin: "Regelung der Innentemperatur",
+    app_cabin_temp: "Innentemperatur {temp}",
+    app_ac: "A/C-Schalter",
+    app_fast_cool: "Schnelles Kühlen",
+    app_fast_heat: "Schnelles Beheizen",
+    app_defrost: "Auftauen der Windschutzscheibe",
+    app_cabin_note: "Die ferngesteuerte Klimatisierung schaltet sich nach 20 Minuten von selbst ab, um Energie zu sparen.",
+    app_unlock_charger: "Ladestecker entriegeln",
+    app_limit: "Oberes Ladelimit",
+    app_optimum: "Optimal: {value} %",
+    app_schedule: "Ladezeitplan",
+    app_schedule_hint: "Ist das Kabel eingesteckt, lädt das Auto jeden Tag in diesem Zeitraum (nur Langsamladen).",
+    app_preheat_hint: "Wärmt die Batterie bei Kälte vor und hört bei der richtigen Temperatur von selbst auf.",
+    app_station: "Ladestation",
+    app_charge_data: "Ladedaten",
   },
 };
 
 const LEVELS = ["off", "low", "medium", "high"];
+
+/** The two designs: the animated cards that follow the theme, or the look of the Leapmotor app. */
+const DESIGN_ANIMATED = "animated";
+const DESIGN_APP = "app";
+const DESIGN_FIELD = { name: "design" };
+/** Window event with which one card brings another card of the same vehicle into view. */
+const SHOW_CARD = "leapmotor-show-card";
+/** Charge limit the app marks as best for everyday use. */
+const OPTIMUM_LIMIT = 90;
+/** Countries with the steering wheel on the right. */
+const RIGHT_HAND_DRIVE = new Set(["AU", "CY", "GB", "HK", "ID", "IE", "IN", "JP", "LK", "MO", "MT", "MU", "MY", "NP", "NZ", "SG", "TH", "ZA"]);
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -369,6 +446,50 @@ const SPOKES = [0, 72, 144, 216, 288]
   .join(" ");
 
 // ---------------------------------------------------------------------------
+// Line icons of the app design (own drawings, 24 x 24)
+// ---------------------------------------------------------------------------
+
+const wave = (x, y, height) => {
+  const part = height / 4;
+  return `M${x} ${y}c-1.6 ${part * 0.8} 1.6 ${part * 1.2} 0 ${part * 2}s1.6 ${part * 1.2} 0 ${part * 2}`;
+};
+const turned = (angles, path, extra = "") =>
+  angles.map((angle) => `<path d="${path}" transform="rotate(${angle} 12 12)"${extra}></path>`).join("");
+const BLADE = "M12 11.2c-1.7-1.9-2.1-5-.5-6.7 1.3-1.4 3.7-.6 3.5 1.3-.2 1.8-1.5 3.7-3 5.4z";
+const FAN = `<g fill="currentColor" stroke="none">${turned([0, 120, 240], BLADE)}</g>`;
+const FLAKE = "M12 3v18M9.7 4.7 12 7l2.3-2.3M9.7 19.3 12 17l2.3 2.3";
+
+const LINE_ICONS = {
+  lock: '<rect x="4.5" y="10.5" width="15" height="10" rx="1.8"></rect><path d="M8 10.5V7.7a4 4 0 0 1 8 0v2.8M12 14.5v2"></path>',
+  unlock: '<rect x="3.5" y="10.5" width="14.5" height="10" rx="1.8"></rect><path d="M13 10.5V7.7a4 4 0 0 1 8 0M10.7 14.5v2"></path>',
+  trunk: '<path d="M2.5 15.5h5.3M3.5 8.5h9.2c1.2 0 2.1.5 2.8 1.4l1.7 2.3c.6.8.8 1.7.6 2.6l-.7 2.2h-3.6M13.7 8.5l3-3.7h4.8"></path><circle cx="10.5" cy="17" r="2.5"></circle>',
+  window: '<path d="M3.5 13.2l5-7.7a2 2 0 0 1 1.7-.9H19a1.5 1.5 0 0 1 1.5 1.5v12.4A1.5 1.5 0 0 1 19 20H5a1.5 1.5 0 0 1-1.5-1.5zM3.5 12.8h17M14.5 16.2H18"></path>',
+  find: '<path d="M4.2 16.5l1.2-3.6a2 2 0 0 1 1.9-1.4h7.4a2 2 0 0 1 1.9 1.4l1.2 3.6v3.3a.9.9 0 0 1-.9.9h-.9a.9.9 0 0 1-.9-.9v-.8H6.9v.8a.9.9 0 0 1-.9.9h-.9a.9.9 0 0 1-.9-.9zM4.2 16.3h13.6M15.5 7.7a4.5 4.5 0 0 1 4 4.3M15.5 4a8 8 0 0 1 7.2 7.8"></path>',
+  sunshade: '<path d="M7 7.5C7 5 8.3 3.5 12 3.5s5 1.5 5 4v9c0 2.5-1.3 4-5 4s-5-1.5-5-4zM9.8 9.5h4.4M9.8 12.5h4.4M9.8 15.5h4.4M7 10l-4 3.3M17 10l4 3.3"></path>',
+  preheat: '<path d="M4.7 7.5H11a1 1 0 0 1 1 1V19a1 1 0 0 1-1 1H4.7a1 1 0 0 1-1-1V8.5a1 1 0 0 1 1-1zM6.2 7.5V5.7h3.3v1.8M8.6 10.7l-1.9 3.3h2.4l-1.9 3.3M14.5 6.5c2.2-1.6 3.7 1.3 6.5 0M14.5 12.5c2.2-1.6 3.7 1.3 6.5 0M14.5 18.5c2.2-1.6 3.7 1.3 6.5 0"></path>',
+  sentry: '<path d="M12 3.3l7 2.7v5.2c0 4.3-2.9 7.7-7 9.4-4.1-1.7-7-5.1-7-9.4V6z"></path><circle cx="12" cy="11.5" r="2.6"></circle>',
+  refresh: '<path d="M19.5 12a7.5 7.5 0 1 1-2.3-5.4M19.7 3.8v3.7H16"></path>',
+  health: '<path d="M12 20.3C5.5 15.9 2.7 12.5 2.7 9a4.8 4.8 0 0 1 4.8-4.8c1.8 0 3.4.9 4.5 2.4 1.1-1.5 2.7-2.4 4.5-2.4A4.8 4.8 0 0 1 21.3 9c0 3.5-2.8 6.9-9.3 11.3zM6.5 11.5h2.8l1.3-2.7 2.2 4.8 1.4-2.1h3.3"></path>',
+  power_fan: `<path d="M11.3 3.5v7.7M7 6.2a7.7 7.7 0 0 0 4.6 13.5M15.7 6.2a7.7 7.7 0 0 1 3.1 5"></path><g class="mini" transform="translate(11.5 10.8) scale(.56)">${FAN}</g>`,
+  fan: FAN,
+  fan_line: turned([0, 90, 180, 270], "M12 11.8c-2.2-2-3-4.6-1.8-6.7 1-1.8 4-1.7 4.6.3.6 2.1-.6 4.6-2.8 6.4z"),
+  snow: turned([0, 60, 120], FLAKE),
+  sun: '<circle cx="12" cy="12" r="3.7" fill="currentColor"></circle><path d="M12 3v2.3M12 18.7V21M3 12h2.3M18.7 12H21M5.6 5.6l1.7 1.7M16.7 16.7l1.7 1.7M5.6 18.4l1.7-1.7M16.7 7.3l1.7-1.7"></path>',
+  wind: '<path d="M9.5 9H17a2.4 2.4 0 1 0-2.4-2.4M4 13h14.5M9.5 17h5a2.2 2.2 0 1 1-2.2 2.2"></path><path d="M4.5 9h.1M6.5 5.5h.1M5.5 17h.1"></path>',
+  heat: `<path d="${wave(7, 5, 14)}${wave(12, 5, 14)}${wave(17, 5, 14)}"></path>`,
+  mirror_heat: `<path d="M2.5 17.5H4v-5.7A5.3 5.3 0 0 1 9.3 6.5h8a3.2 3.2 0 0 1 3.2 3.2v7.8"></path><path d="${wave(9, 11, 8.5)}${wave(12.7, 11, 8.5)}${wave(16.4, 11, 8.5)}"></path>`,
+  wheel_heat: `<path d="M7 8.7a7 7 0 1 0 10 0M5.1 13.5h3.7l1.2 3h4l1.2-3h3.7M10 16.5h4"></path><path d="${wave(9.2, 2, 7.5)}${wave(12, 2, 7.5)}${wave(14.8, 2, 7.5)}"></path>`,
+  defrost: `<path d="M5.2 18.5L3.2 6.8c5.7-2.4 11.9-2.4 17.6 0l-2 11.7"></path><path d="${wave(8.5, 10, 9)}${wave(12, 10, 9)}${wave(15.5, 10, 9)}"></path>`,
+  bolt: '<path fill="currentColor" stroke="none" d="M13.3 2.5L5.8 13.6h5L9.7 21.5l8.5-11.7h-5.5z"></path>',
+  fuel: '<path d="M5 20.5v-15a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v15M3.5 20.5h12M7.5 7h4v3.5h-4zM14 12h1.5a1.5 1.5 0 0 1 1.5 1.5V17a1.5 1.5 0 0 0 3 0V9.2l-2.5-2.7"></path>',
+  check: '<path d="M5 12.5L9.5 17 19 7.5"></path>',
+  alert: '<path d="M12 4L2.8 19.5h18.4zM12 10v4.5M12 17v.1"></path>',
+  chevron: '<path d="M9 5.5l6.5 6.5L9 18.5"></path>',
+  minus: '<path d="M6 12h12"></path>',
+  plus: '<path d="M5.5 12h13M12 5.5v13"></path>',
+};
+
+// ---------------------------------------------------------------------------
 // Shared styles
 // ---------------------------------------------------------------------------
 
@@ -463,6 +584,64 @@ const BASE_CSS = `
 `;
 
 // ---------------------------------------------------------------------------
+// App design: the light look of the Leapmotor app, independent of the theme
+// ---------------------------------------------------------------------------
+
+const APP_CSS = `
+  :host {
+    --lm-green: #14c864;
+    --lm-teal: #16c79a;
+    --lm-blue: #33b8f5;
+    --lm-orange: #e07f00;
+    --lm-red: #e5484d;
+    --primary-text-color: #2b2d30;
+    --secondary-text-color: #73787d;
+    --primary-color: #14c864;
+    --divider-color: #e8ebed;
+    --card-background-color: #fff;
+    --state-icon-color: #2b2d30;
+    --disabled-text-color: #b4b9be;
+    --app-page: #f3f7fa;
+    color-scheme: light;
+    scroll-margin-top: 72px;
+  }
+  ha-card { background: var(--app-page); color: var(--primary-text-color); border: none; border-radius: 18px; box-shadow: 0 2px 14px rgba(20, 40, 35, .12); backdrop-filter: none; container-type: inline-size; }
+  button { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent; }
+  button:focus-visible { outline: 2px solid var(--lm-green); outline-offset: 2px; }
+  .app { padding: 20px 14px 16px; }
+  .app-title { text-align: center; font-size: 1.1rem; font-weight: 500; color: var(--primary-text-color); }
+  .line { width: 24px; height: 24px; flex: none; display: block; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  .line.small { width: 16px; height: 16px; stroke-width: 1.9; }
+  .disc { display: grid; place-items: center; }
+  .cap { font-size: .84rem; line-height: 1.25; color: var(--primary-text-color); text-align: center; }
+  .panel { background: #fff; border-radius: 8px; }
+  .tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; min-height: 76px; padding: 10px 6px; border: none; border-radius: 4px; background: #fff; cursor: pointer; transition: background .25s, transform .15s; }
+  .tile .disc .line { width: 27px; height: 27px; }
+  .tile.on .cap { color: #079a49; }
+  .tile.on .disc { color: var(--lm-green); }
+  .tile.on .disc .line:has(.mini) { color: var(--primary-text-color); }
+  .tile.on .mini { color: var(--lm-green); }
+  .round-btn { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 0; border: none; background: none; cursor: pointer; min-width: 0; }
+  .round-btn .disc { width: 60px; height: 60px; border-radius: 50%; background: rgba(255, 255, 255, .75); transition: background .25s, transform .15s; }
+  .round-btn .line { width: 28px; height: 28px; stroke-width: 1.4; }
+  .round-btn.on .disc { color: var(--lm-green); background: #fff; }
+  .tile:active, .round-btn:active .disc { transform: scale(.95); }
+  .armed .disc, .armed .cap { color: var(--lm-orange); }
+  .round-btn.armed .disc, .tile.armed { background: #fff0db; }
+  .pending .disc { animation: lm-breathe 1s ease-in-out infinite; }
+  .tile[disabled], .round-btn[disabled] { opacity: .45; cursor: default; }
+  .toggle { width: 54px; height: 25px; background: #c4c6c8; }
+  .toggle::after { top: 2px; left: 2px; width: 32px; height: 21px; border-radius: 999px; box-shadow: none; }
+  .toggle.on { background: var(--lm-green); }
+  .toggle.on::after { transform: translateX(18px); }
+  input[type=time] { color-scheme: light; background: #fff; border-color: #dfe3e6; }
+  .hint { color: var(--lm-orange); min-height: 1.2em; margin-top: 6px; }
+  .header { justify-content: center; text-align: center; }
+  .title { justify-content: center; font-size: 1.1rem; font-weight: 500; }
+  .title ha-icon { display: none; }
+`;
+
+// ---------------------------------------------------------------------------
 // Base card
 // ---------------------------------------------------------------------------
 
@@ -476,6 +655,7 @@ class LeapmotorBaseCard extends HTMLElement {
     this._armTimer = null;
     this._signature = null;
     this._ticker = null;
+    this._onShowCard = (ev) => this._show(ev.detail);
     this.shadowRoot.addEventListener("click", (ev) => this._onClick(ev));
     this.shadowRoot.addEventListener("change", (ev) => this._onChange(ev));
     this.shadowRoot.addEventListener("input", (ev) => this._onInput(ev));
@@ -487,7 +667,7 @@ class LeapmotorBaseCard extends HTMLElement {
   }
 
   static get editorSchema() {
-    return [{ name: "device_id", selector: { device: { integration: DOMAIN } } }];
+    return [{ name: "device_id", selector: { device: { integration: DOMAIN } } }, DESIGN_FIELD];
   }
 
   static getConfigElement() {
@@ -513,6 +693,7 @@ class LeapmotorBaseCard extends HTMLElement {
   }
 
   connectedCallback() {
+    window.addEventListener(SHOW_CARD, this._onShowCard);
     // Relative times ("5 min ago") need a refresh even without new states.
     this._ticker = setInterval(() => {
       this._signature = null;
@@ -521,6 +702,7 @@ class LeapmotorBaseCard extends HTMLElement {
   }
 
   disconnectedCallback() {
+    window.removeEventListener(SHOW_CARD, this._onShowCard);
     clearInterval(this._ticker);
     clearTimeout(this._armTimer);
   }
@@ -664,11 +846,17 @@ class LeapmotorBaseCard extends HTMLElement {
     }
     if (signature === this._signature) return;
     this._signature = signature;
+    const app = this.appDesign;
     const body = deviceId
-      ? this.body(deviceId)
+      ? app && this.appBody ? this.appBody(deviceId) : this.body(deviceId)
       : `<ha-card><div class="empty"><ha-icon icon="mdi:car-off"></ha-icon><span>${esc(this.t("no_vehicle"))}</span></div></ha-card>`;
-    this.shadowRoot.innerHTML = `<style>${BASE_CSS}${this.constructor.styles || ""}</style>${body}`;
+    const appStyles = app ? `${APP_CSS}${this.constructor.appStyles || ""}` : "";
+    this.shadowRoot.innerHTML = `<style>${BASE_CSS}${this.constructor.styles || ""}${appStyles}</style>${body}`;
+    this.rendered();
   }
+
+  /** Called after every render; cards restore scroll positions here. */
+  rendered() {}
 
   invalidate() {
     this._signature = null;
@@ -739,6 +927,7 @@ class LeapmotorBaseCard extends HTMLElement {
     if (!target) return;
     const output = this.shadowRoot.getElementById(target.getAttribute("data-live"));
     if (output) output.textContent = `${target.value} %`;
+    target.style.setProperty("--f", (target.value - target.min) / (target.max - target.min || 1));
   }
 
   _arm(action) {
@@ -787,6 +976,43 @@ class LeapmotorBaseCard extends HTMLElement {
   more(key) {
     const id = this.e(key);
     return id ? ` data-more="${esc(id)}"` : "";
+  }
+
+  // -- app design -----------------------------------------------------------------
+
+  get appDesign() {
+    return this._config.design === DESIGN_APP;
+  }
+
+  line(name, extra = "") {
+    return `<svg class="line${extra ? ` ${extra}` : ""}" viewBox="0 0 24 24" aria-hidden="true">${LINE_ICONS[name] || ""}</svg>`;
+  }
+
+  /** A command drawn as a tile or a round button of the app. */
+  appButton(action, icon, label, { confirm = false, disabled = false, active = false, kind = "tile", title = label } = {}) {
+    const pending = this._pending.has(action);
+    const armed = this._armed === action;
+    const classes = [kind, active && "on", pending && "pending", armed && "armed"].filter(Boolean).join(" ");
+    return `<button class="${classes}" data-action="${action}"${confirm ? ' data-confirm="1"' : ""}${disabled ? " disabled" : ""} title="${esc(title)}"><span class="disc">${this.line(icon)}</span><span class="cap">${esc(armed ? this.t("confirm_short") : label)}</span></button>`;
+  }
+
+  /** Bring another card of this vehicle into view; without one, open the entity. */
+  showCard(kind, fallback) {
+    const detail = { kind, deviceId: this.deviceId, handled: false };
+    window.dispatchEvent(new CustomEvent(SHOW_CARD, { detail }));
+    if (!detail.handled) this.moreInfo(this.e(fallback));
+  }
+
+  _show(detail) {
+    if (detail.handled || !this._hass || detail.kind !== this.constructor.cardKind || detail.deviceId !== this.deviceId) return;
+    detail.handled = true;
+    const { top } = this.getBoundingClientRect();
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (top < 0 || top > window.innerHeight * 0.5) {
+      this.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+    } else if (!reduced) {
+      this.animate([{ transform: "scale(1)" }, { transform: "scale(1.015)" }, { transform: "scale(1)" }], { duration: 400, easing: "ease-out" });
+    }
   }
 
   header(icon, title, subtitle, badge = "") {
@@ -868,9 +1094,38 @@ const CAR_BODY =
 const CABLE = "M413 96 C412 126 388 130 374 110 C367 100 363 90 356 80";
 
 class LeapmotorVehicleCard extends LeapmotorBaseCard {
+  static instantActions = ["page", "show_charging", "show_climate", "show_status", "show_stats"];
+
+  constructor() {
+    super();
+    this._page = 0;
+    // Scroll events do not bubble, so they are caught on the way down.
+    this.shadowRoot.addEventListener("scroll", (ev) => this._onPagerScroll(ev.target), true);
+  }
+
+  /** A render replaces the pager; go back to the page that was open. */
+  rendered() {
+    const pager = this._page ? this.shadowRoot.querySelector(".pager") : null;
+    if (pager) pager.scrollLeft = this._page * pager.clientWidth;
+  }
+
+  _onPagerScroll(pager) {
+    if (!pager.classList?.contains("pager") || !pager.clientWidth) return;
+    const page = Math.round(pager.scrollLeft / pager.clientWidth);
+    if (page === this._page) return;
+    this._page = page;
+    this.shadowRoot.querySelectorAll(".page-dot").forEach((dot, index) => dot.classList.toggle("on", index === page));
+  }
+
+  _goToPage(page) {
+    const pager = this.shadowRoot.querySelector(".pager");
+    pager?.scrollTo({ left: page * pager.clientWidth, behavior: "smooth" });
+  }
+
   static get editorSchema() {
     return [
       { name: "device_id", selector: { device: { integration: DOMAIN } } },
+      DESIGN_FIELD,
       { name: "show_picture", selector: { boolean: {} } },
       { name: "image", selector: { text: {} } },
     ];
@@ -952,9 +1207,8 @@ class LeapmotorVehicleCard extends LeapmotorBaseCard {
       </svg>`;
   }
 
-  body(deviceId) {
-    const name = deviceName(this._hass, deviceId);
-    const model = deviceModel(this._hass, deviceId);
+  /** What the car is doing, used by both designs. */
+  vehicleState() {
     const soc = this.n("sensor.soc");
     const range = this.n("sensor.range");
     const limit = this.n("number.charge_limit");
@@ -1003,7 +1257,13 @@ class LeapmotorVehicleCard extends LeapmotorBaseCard {
     ]
       .filter(Boolean)
       .join(" ");
+    return {
+      soc, range, limit, chargingState, charging, plugged, power, remaining, lockState, climateOn,
+      climateKind, driving, anyDoor, trunkOpen, windowsOpen, sentry, tireWarning, interior, target, classes,
+    };
+  }
 
+  vehiclePhoto() {
     // Own picture (option "image"), else the app's layers, else its preview, else the drawing.
     let photo = null;
     if (this._config.image) {
@@ -1015,6 +1275,149 @@ class LeapmotorVehicleCard extends LeapmotorBaseCard {
         photo = { single: this.attr("image.picture", "entity_picture") };
       }
     }
+    return photo;
+  }
+
+  /** The round buttons of the start page, four per page. While driving the app locks most of them. */
+  appCommands(car) {
+    const buttons = [];
+    const add = (key, action, icon, label, options = {}) => {
+      if (this.has(key)) buttons.push(this.appButton(action, icon, this.t(label), { kind: "round-btn", ...options }));
+    };
+    const disabled = car.driving;
+    if (car.lockState) {
+      add("lock.lock", "unlock", "unlock", "unlock", { confirm: true });
+      add("lock.lock", "lock", "lock", "lock");
+    }
+    if (car.trunkOpen) add("cover.trunk", "trunk_close", "trunk", "close_trunk", { active: true, disabled });
+    else add("cover.trunk", "trunk_open", "trunk", "app_trunk", { confirm: true, disabled });
+    if (car.windowsOpen) add("cover.windows", "windows_close", "window", "close_windows", { active: true, disabled });
+    else add("cover.windows", "windows_vent", "window", "windows", { confirm: true, disabled, title: `${this.t("windows")}: ${this.t("vent")}` });
+    add("cover.sunshade", "sunshade", "sunshade", "app_sunshade", { disabled });
+    add("switch.battery_preheat", "preheat", "preheat", "app_preheat", { active: this.on("switch.battery_preheat"), disabled });
+    add("button.find_vehicle", "find", "find", "app_find", { disabled });
+    add("switch.sentry_mode", "sentry", "sentry", "app_sentry", { active: car.sentry });
+    const pages = [];
+    for (let index = 0; index < buttons.length; index += 4) pages.push(buttons.slice(index, index + 4).join(""));
+    return pages;
+  }
+
+  /** The start page of the app. */
+  appBody(deviceId) {
+    const car = this.vehicleState();
+    const t = (key, vars) => esc(this.t(key, vars));
+
+    const updated = new Date(this.v("sensor.last_update") ?? NaN);
+    let stamp = "–";
+    if (!Number.isNaN(updated.getTime())) {
+      const today = updated.toDateString() === new Date().toDateString();
+      const format = { hour: "2-digit", minute: "2-digit", ...(today ? {} : { day: "numeric", month: "numeric" }) };
+      stamp = new Intl.DateTimeFormat(this.locale, format).format(updated);
+      if (today) stamp = this.t("app_today", { time: stamp });
+    }
+    const online = this.v("binary_sensor.cloud_connection") !== "off";
+
+    // Cars with a range extender: both ranges together, then battery and fuel.
+    const fuelRange = this.n("sensor.fuel_range");
+    const combined = this.n("sensor.combined_range");
+    const hybrid = Boolean(combined && (fuelRange || this.n("sensor.fuel_level")));
+    const meter = (key, level, color, content) =>
+      `<div class="meter"${this.more(key)}><i style="--w:${clamp(level ?? 0, 0, 100)}%;--c:${color}"></i><span>${content}</span></div>`;
+    const batteryColor = car.soc !== null && car.soc < 30 ? socColors(car.soc)[0] : "#14cc66";
+    const meters = hybrid
+      ? meter("sensor.soc", car.soc, batteryColor, `${this.line("bolt", "small")}${esc(this.unit(car.range, "km"))}`) +
+        meter("sensor.fuel_range", this.n("sensor.fuel_level"), "#2f9bf0", `${this.line("fuel", "small")}${esc(this.unit(fuelRange, "km"))}`)
+      : meter("sensor.soc", car.soc, batteryColor, "");
+
+    let charge = t("app_charging_center");
+    if (car.charging && car.remaining && car.limit !== null) charge = t("app_charging_left", { time: this.duration(car.remaining), limit: this.num(car.limit) });
+    else if (car.charging) charge = t("charging_at", { power: this.unit(car.power, "kW", 1) });
+    else if (car.plugged) charge = esc(car.chargingState ? this.formatted("sensor.charging_state") : this.t("plugged"));
+
+    const pages = this.appCommands(car);
+    const dots = pages
+      .map((_page, index) => `<button class="page-dot${index === this._page ? " on" : ""}" data-action="page" data-page="${index}" aria-label="${t("app_page", { page: index + 1 })}"></button>`)
+      .join("");
+
+    const squares = [];
+    if (this.has("climate.climate")) {
+      squares.push(`
+        <div class="square climate ${car.climateOn ? car.climateKind : "off"}" data-action="show_climate">
+          <div class="square-temp">${this.num(car.target)}<small>°C</small></div>
+          <div class="square-sub">${car.interior !== null ? t("app_cabin_temp", { temp: this.unit(car.interior, "°C", 1).replace(" ", "\u00a0") }) : t("climate")}</div>
+          <button class="corner${this._pending.has("climate") ? " pending" : ""}" data-action="climate" aria-label="${t("app_ac")}" aria-pressed="${car.climateOn}" title="${t("app_ac")}"><span class="disc">${this.line("fan_line")}</span></button>
+        </div>`);
+    }
+    if (this.has("binary_sensor.doors") || this.has("binary_sensor.windows")) {
+      const open = [
+        car.anyDoor && "door_open",
+        car.trunkOpen && "trunk_open",
+        car.windowsOpen && "windows_open",
+        car.tireWarning && "tire_warning",
+      ].filter(Boolean);
+      // "Everything closed" only when the car really reported it.
+      const known = ["binary_sensor.doors", "binary_sensor.trunk", "binary_sensor.windows"].every((key) => !this.has(key) || this.v(key));
+      const summary = known ? t("app_all_closed") : "–";
+      squares.push(`
+        <div class="square state${open.length ? " warn" : known ? "" : " unknown"}" data-action="show_status">
+          <div class="square-title">${t("app_state")}</div>
+          <div class="square-sub">${open.length ? open.map((key) => t(key)).join("<br>") : summary}</div>
+          <span class="corner"><span class="disc">${this.line(open.length ? "alert" : known ? "check" : "minus")}</span></span>
+        </div>`);
+    }
+
+    const odometer = this.n("sensor.odometer");
+    const mileage = odometer === null ? "" : `
+      <div class="mileage">
+        <svg viewBox="0 0 320 138" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+          <defs><linearGradient id="lm-sky" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#245673"></stop><stop offset=".55" stop-color="#4f8fb3"></stop><stop offset="1" stop-color="#a9d6ee"></stop></linearGradient></defs>
+          <rect width="320" height="138" fill="url(#lm-sky)"></rect>
+          <path fill="#6f9db5" d="M150 112l24-26 10-11 9 6 12 11 20 12 30-4 30 10 35-6v34H150z"></path>
+          <path fill="#dcebf3" d="M184 75l9 6 12 11-9-3-5 5-6-6-8 4z"></path>
+          <path fill="#24475a" d="M0 118l28-9 22-16 18-5 16 7 14-3 18 13 26 6 30-5 26 9 34-4 30 8 28-5 30 7v17H0z"></path>
+          <path fill="#7fa6ba" d="M50 93l18-5 16 7-10 1-6 6-7-5-9 3z"></path>
+          <path fill="#16313f" d="M0 128l40-6 44 5 52-5 60 6 50-4 74 5v9H0z"></path>
+        </svg>
+        <div class="mileage-text"${this.more("sensor.odometer")}><span>${t("app_mileage")}</span><div><b>${this.num(odometer)}</b> km</div></div>
+        <button class="mileage-more" data-action="show_stats">${t("app_show_energy")}</button>
+      </div>`;
+
+    const locked = car.lockState === "locked";
+    return `
+      <ha-card class="${car.classes} app-home">
+        <div class="app">
+          <div class="home-top">
+            <div class="car-name">${esc(deviceName(this._hass, deviceId))}</div>
+            <button class="health" data-action="show_status" aria-label="${t("app_state")}" title="${t("app_state")}">${this.line("health")}</button>
+          </div>
+          <div class="home-head">
+            <div class="home-left">
+              <button class="stamp${online ? "" : " off"}${this._pending.has("refresh") ? " pending" : ""}" data-action="refresh" title="${t("refresh")}"><span class="disc">${online ? t("app_updated", { time: stamp }) : t("offline")}</span></button>
+              <div class="range-big"${this.more(hybrid ? "sensor.combined_range" : "sensor.range")}><b>${this.num(hybrid ? combined : car.range)}</b>km</div>
+              <div class="meters">${meters}</div>
+              <button class="charge-link" data-action="show_charging">${car.plugged ? this.line("bolt", "small") : ""}<span>${charge}</span>${this.line("chevron", "small")}</button>
+            </div>
+            ${car.lockState ? `<div class="doors${locked ? "" : " open"}"${this.more("lock.lock")}>${this.line(locked ? "lock" : "unlock", "small")}${t(locked ? "app_doors_locked" : "app_doors_unlocked")}</div>` : ""}
+          </div>
+          <div class="hero"${this.more("device_tracker.location")}>${this.car(this.vehiclePhoto())}</div>
+          <div class="drive-state">${this.v("binary_sensor.driving") ? t(car.driving ? "app_driving" : "parked") : "&nbsp;"}</div>
+          <div class="pager">${pages.map((page) => `<div class="page">${page}</div>`).join("")}</div>
+          <div class="page-dots">${pages.length > 1 ? dots : ""}</div>
+          <div class="squares">${squares.join("")}</div>
+          ${mileage}
+          ${this.hint()}
+        </div>
+      </ha-card>`;
+  }
+
+  body(deviceId) {
+    const name = deviceName(this._hass, deviceId);
+    const model = deviceModel(this._hass, deviceId);
+    const {
+      soc, range, limit, chargingState, charging, plugged, power, remaining, lockState, climateOn,
+      climateKind, driving, anyDoor, trunkOpen, windowsOpen, sentry, tireWarning, interior, target, classes,
+    } = this.vehicleState();
+    const photo = this.vehiclePhoto();
     const [socA, socB] = socColors(soc);
     const flow = power ? clamp(2.4 - power / 25, 0.35, 2.2).toFixed(2) : "1.6";
 
@@ -1159,6 +1562,20 @@ class LeapmotorVehicleCard extends LeapmotorBaseCard {
       trunk_close: () => this.entityCall("cover.trunk", "cover", "close_cover"),
       windows_vent: () => this.entityCall("cover.windows", "cover", "set_cover_position", { position: 20 }),
       windows_close: () => this.entityCall("cover.windows", "cover", "close_cover"),
+      page: (el) => this._goToPage(Number(el.getAttribute("data-page"))),
+      show_charging: () => this.showCard("charging", "sensor.charging_state"),
+      show_climate: () => this.showCard("climate", "climate.climate"),
+      show_status: () => this.showCard("status", "binary_sensor.doors"),
+      show_stats: () => this.showCard("stats", "sensor.odometer"),
+      sunshade: () => {
+        // Most cars do not report the position; the dialog then offers both directions.
+        const state = this.v("cover.sunshade");
+        if (!state) return this.moreInfo(this.e("cover.sunshade"));
+        return this.entityCall("cover.sunshade", "cover", state === "closed" ? "open_cover" : "close_cover");
+      },
+      preheat: () => this.entityCall("switch.battery_preheat", "switch", this.on("switch.battery_preheat") ? "turn_off" : "turn_on"),
+      sentry: () => this.entityCall("switch.sentry_mode", "switch", this.on("switch.sentry_mode") ? "turn_off" : "turn_on"),
+      refresh: () => this.entityCall("button.refresh", "button", "press"),
     };
   }
 
@@ -1243,6 +1660,78 @@ class LeapmotorVehicleCard extends LeapmotorBaseCard {
       @keyframes lm-stripes { to { background-position: 19.8px 0, 0 0; } }
     `;
   }
+
+  static get appStyles() {
+    return `
+      ha-card.app-home { background: radial-gradient(70% 300px at 100% 60px, #b9efea, transparent), linear-gradient(180deg, #d2fdec 0, #d8fbee 90px, #e9f4f3 300px, #eef2f5 400px); }
+      .home-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 0 8px; }
+      .car-name { font-size: 1.22rem; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .health { border: none; background: none; padding: 6px; margin: -6px; cursor: pointer; display: grid; place-items: center; }
+      .health .line { width: 30px; height: 30px; }
+      .home-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 0 8px; }
+      .home-left { min-width: 0; }
+      .stamp { display: block; padding: 8px 0 2px; border: none; background: none; font-size: .78rem; color: var(--secondary-text-color); cursor: pointer; }
+      .stamp.off { color: var(--lm-red); }
+      .range-big { display: flex; align-items: baseline; gap: 6px; font-size: 1.2rem; cursor: pointer; }
+      .range-big b { font-size: 2.9rem; font-weight: 400; line-height: 1.08; letter-spacing: -.5px; }
+      .meters { display: flex; gap: 14px; }
+      .meter { width: 112px; cursor: pointer; padding: 3px 0; }
+      .meter i { display: block; height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--c) var(--w), color-mix(in srgb, var(--c) 28%, transparent) var(--w)); }
+      .meter span { display: flex; align-items: center; gap: 4px; font-size: .78rem; color: var(--secondary-text-color); margin-top: 4px; }
+      .meter span:empty { display: none; }
+      .charge-link { display: inline-flex; align-items: center; gap: 6px; margin: 5px 0 0 -1px; padding: 4px 9px 4px 8px; border: none; border-radius: 999px; background: rgba(255, 255, 255, .6); font-size: .9rem; cursor: pointer; text-align: left; }
+      .charge-link .line.small:last-child { width: 13px; height: 13px; color: var(--secondary-text-color); }
+      .plugged .charge-link .line.small:first-child { color: #0aa04e; }
+      .charging .charge-link .line.small:first-child { animation: lm-breathe 1.4s ease-in-out infinite; }
+      .doors { display: flex; align-items: center; gap: 5px; margin-top: 46px; font-size: .84rem; white-space: nowrap; cursor: pointer; }
+      .doors.open { color: var(--lm-orange); }
+      .hero, .vehicle .hero { margin: 6px -14px 0; padding: 0 20px; background: none; }
+      /* The pictures of the app have a wide empty margin of their own. */
+      .hero:has(.stack), .vehicle .hero:has(.stack) { margin-top: 0; padding: 0; }
+      .photo { padding: 0; }
+      .photo .fx-layer { display: none; }
+      .driving .photo .stack { animation: none; }
+      .stack .base { max-height: 280px; }
+      .fx { display: none; }
+      .paint-top { stop-color: #fff; } .paint-mid { stop-color: #eef0f2; } .paint-bottom { stop-color: #c9ced3; }
+      .drive-state { text-align: center; font-size: .95rem; margin: 4px 0 20px; }
+      .pager { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+      .pager::-webkit-scrollbar { display: none; }
+      .page { flex: 0 0 100%; scroll-snap-align: start; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; box-sizing: border-box; padding: 2px 0; align-items: start; overflow: hidden; }
+      .page .cap { max-width: 100%; box-sizing: border-box; padding: 0 1px; font-size: .78rem; overflow-wrap: break-word; }
+      .page-dots { display: flex; justify-content: center; min-height: 34px; align-items: center; }
+      .page-dot { width: 13px; height: 24px; padding: 0; border: none; background: none; cursor: pointer; display: grid; place-items: center; }
+      .page-dot::after { content: ""; width: 10px; height: 3px; border-radius: 2px; background: #d6dadd; transition: background .25s; }
+      .page-dot.on::after { background: var(--primary-text-color); }
+      .squares { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+      .square { position: relative; min-height: 164px; box-sizing: border-box; padding: 18px 14px 62px 18px; border-radius: 4px; background: #fff; cursor: pointer; transition: background .5s; }
+      .square-temp { font-size: 1.75rem; font-weight: 400; line-height: 1.2; }
+      .square-temp small { font-size: .95rem; margin-left: 1px; }
+      .square-title { font-size: 1.02rem; line-height: 1.75rem; }
+      .square-sub { margin-top: 4px; font-size: .84rem; color: var(--secondary-text-color); }
+      .corner { position: absolute; right: 18px; bottom: 18px; width: 44px; height: 44px; padding: 0; border: none; border-radius: 50%; background: #eef1f4; display: grid; place-items: center; cursor: pointer; transition: background .25s, transform .15s; }
+      button.corner:active { transform: scale(.93); }
+      .climate.cool, .climate.fan { background: linear-gradient(150deg, #e9fbff, #e3f5ff 60%, #eef8ff); }
+      .climate.heat, .climate.defrost { background: linear-gradient(150deg, #fff5e8, #ffeedb 60%, #fff7ee); }
+      .climate.cool .corner, .climate.fan .corner { background: #d8f0ff; color: #1ba9ee; }
+      .climate.heat .corner, .climate.defrost .corner { background: #ffe2c0; color: var(--lm-orange); }
+      .climate:not(.off) .corner .line { animation: lm-spin 3s linear infinite; }
+      .state .corner { color: #0aa04e; background: #e3f8ec; }
+      .state.unknown .corner { color: var(--secondary-text-color); background: #eef1f4; }
+      .state.warn .corner { color: var(--lm-orange); background: #ffefd9; }
+      .state.warn .square-sub { color: #a85f00; }
+      .mileage { position: relative; margin-top: 12px; height: 146px; border-radius: 4px; overflow: hidden; color: #fff; }
+      .mileage svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+      .mileage-text { position: absolute; left: 22px; top: 20px; font-size: .92rem; cursor: pointer; }
+      .mileage-text b { font-size: 1.9rem; font-weight: 400; line-height: 1.35; }
+      .mileage-more { position: absolute; right: 20px; bottom: 22px; border: none; border-radius: 999px; padding: 6px 12px; color: #fff; font-size: .86rem; cursor: pointer; background: linear-gradient(90deg, rgba(58, 118, 150, .85), rgba(98, 168, 208, .95)); }
+      @container (max-width: 350px) { .page .cap { font-size: .7rem; } }
+      @container (min-width: 620px) {
+        .page { flex-basis: 50%; }
+        .page-dots { visibility: hidden; min-height: 18px; height: 18px; }
+      }
+    `;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1250,9 +1739,12 @@ class LeapmotorVehicleCard extends LeapmotorBaseCard {
 // ---------------------------------------------------------------------------
 
 class LeapmotorChargingCard extends LeapmotorBaseCard {
+  static cardKind = "charging";
+
   static get editorSchema() {
     return [
       { name: "device_id", selector: { device: { integration: DOMAIN } } },
+      DESIGN_FIELD,
       { name: "wallbox_entity", selector: { entity: { domain: "sensor", device_class: "power" } } },
       { name: "solar_entity", selector: { entity: { domain: "sensor", device_class: "power" } } },
     ];
@@ -1438,6 +1930,172 @@ class LeapmotorChargingCard extends LeapmotorBaseCard {
       @keyframes lm-ring { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--lm-green) 45%, transparent); } 80%, 100% { box-shadow: 0 0 0 12px transparent; } }
     `;
   }
+
+  /** The charging centre of the app. */
+  appBody() {
+    const t = (key, vars) => esc(this.t(key, vars));
+    const local = this._local || {};
+    const { charging, plugged } = this.pictureState();
+    const soc = this.n("sensor.soc");
+    const limit = local.limit ?? this.n("number.charge_limit");
+    const remaining = this.n("sensor.charge_time_remaining");
+    let status = "–";
+    if (this.v("sensor.charging_state")) status = this.formatted("sensor.charging_state");
+    else if (this.v("binary_sensor.plugged_in")) status = this.t(plugged ? "plugged" : "unplugged");
+
+    // The battery in the chassis fills from the left.
+    const level = clamp(soc ?? 0, 0, 100) / 100;
+    const top = (76 + 100 * level).toFixed(1);
+    const bottom = (66 + 118 * level).toFixed(1);
+    const chassis = `
+      <svg class="chassis${charging ? " charging" : ""}" viewBox="0 0 258 96"${this.more("sensor.soc")} aria-hidden="true">
+        <defs>
+          <linearGradient id="lm-cell" gradientUnits="userSpaceOnUse" x1="62" y1="0" x2="${(66 + Math.max(118 * level, 40)).toFixed(1)}" y2="0"><stop offset="0" stop-color="#16b257"></stop><stop offset=".35" stop-color="#15c370"></stop><stop offset="1" stop-color="#7bfbd3"></stop></linearGradient>
+          <linearGradient id="lm-sheen"><stop offset="0" stop-color="#fff" stop-opacity="0"></stop><stop offset=".5" stop-color="#fff" stop-opacity=".6"></stop><stop offset="1" stop-color="#fff" stop-opacity="0"></stop></linearGradient>
+          <clipPath id="lm-fill"><path d="M76 24H${top}L${bottom} 66V76H66V66z"></path></clipPath>
+        </defs>
+        <g class="wheel back"><circle cx="56" cy="21" r="18"></circle><circle cx="56" cy="21" r="11"></circle><circle cx="197" cy="21" r="18"></circle><circle cx="197" cy="21" r="11"></circle></g>
+        <path class="hull" d="M4 72C5 54 14 34 30 24H76L66 76H8C5 76 4 75 4 72z"></path>
+        <path class="hull" d="M176 24H222C240 26 252 46 254 68C254 74 250 77 244 77L184 76z"></path>
+        <path class="pack" d="M76 24H176L184 66H66z"></path><path class="pack side" d="M66 66H184V76H66z"></path>
+        <g clip-path="url(#lm-fill)">
+          <path fill="url(#lm-cell)" d="M76 24H176L184 66H66z"></path><path fill="url(#lm-cell)" opacity=".62" d="M66 66H184V76H66z"></path>
+          <rect class="sheen" x="26" y="20" width="40" height="60" fill="url(#lm-sheen)"></rect>
+        </g>
+        <g class="wheel"><circle cx="40" cy="68" r="22"></circle><circle cx="40" cy="68" r="14"></circle><circle cx="211" cy="68" r="22"></circle><circle cx="211" cy="68" r="14"></circle></g>
+      </svg>`;
+
+    const readings = [
+      ["sensor.battery_current", "current", this.unit(Math.abs(this.n("sensor.battery_current") ?? 0), "A", 1)],
+      ["sensor.battery_voltage", "voltage", this.unit(this.n("sensor.battery_voltage"), "V", 1)],
+      ["sensor.charging_power", "power", this.unit(this.n("sensor.charging_power"), "kW", 1)],
+    ]
+      .filter(([key]) => charging && this.has(key))
+      .map(([key, label, value]) => `<span${this.more(key)}>${t(label)}: ${esc(value)}</span>`)
+      .join("");
+
+    const wide = (action, label, dark, confirm) => {
+      const armed = this._armed === action;
+      return `<button class="wide${dark ? " dark" : ""}${armed ? " armed" : ""}${this._pending.has(action) ? " pending" : ""}" data-action="${action}"${confirm ? ' data-confirm="1"' : ""}><span class="disc">${esc(armed ? this.t("confirm") : label)}</span></button>`;
+    };
+    const buttons = [];
+    if (plugged || charging) {
+      if (this.has("button.unlock_charger")) buttons.push(wide("release", this.t("app_unlock_charger"), true, true));
+      if (this.has("switch.charging")) buttons.push(wide("charge", `${this.t("charging")}: ${this.t(charging ? "stop_charging" : "start_charging")}`, false, false));
+    }
+
+    const panels = [];
+    if (this.has("number.charge_limit")) {
+      const { min: lowest = 50, max = 100, step = 1 } = this.st("number.charge_limit").attributes;
+      // The app starts at 50 %; a lower limit set in Home Assistant still has to fit.
+      const min = limit !== null && limit < 50 ? lowest : Math.max(lowest, 50);
+      const at = (value) => clamp((value - min) / (max - min || 1), 0, 1).toFixed(3);
+      const ticks = [];
+      for (let value = Math.ceil((min + 1) / 10) * 10; value < max; value += 10) ticks.push(`<i style="--x:${at(value)}"></i>`);
+      const optimum = OPTIMUM_LIMIT > min && OPTIMUM_LIMIT < max
+        ? `<div class="optimum" style="--x:${at(OPTIMUM_LIMIT)}"><span>${t("app_optimum", { value: OPTIMUM_LIMIT })}</span></div>`
+        : "";
+      panels.push(`
+        <div class="panel">
+          <div class="panel-title">${t("app_limit")} <span id="limit-value">${this.num(limit)} %</span></div>
+          <div class="limit-row"><span>${min} %</span>
+            <div class="limit-track"><input type="range" min="${min}" max="${max}" step="${step}" value="${limit ?? max}" style="--f:${at(limit ?? max)};--now:${soc > min ? `calc(13px + (100% - 26px) * ${at(soc)})` : "0px"}" data-change="limit" data-live="limit-value" aria-label="${t("app_limit")}"${this._pending.has("limit") ? " disabled" : ""}><div class="ticks">${ticks.join("")}</div>${optimum}</div>
+          <span>${max} %</span></div>
+        </div>`);
+    }
+    const setting = (key, action, title, hint, extra = "") => {
+      if (!this.has(key)) return;
+      panels.push(`<div class="panel"><div class="panel-head"><span class="panel-title"${this.more(key)}>${t(title)}</span>${this.toggle(action, this.on(key))}</div><p>${t(hint)}</p>${extra}</div>`);
+    };
+    const time = (key, action, value) =>
+      this.has(key) ? `<input type="time" value="${esc(value ?? (this.v(key) || "").slice(0, 5))}" data-change="${action}">` : "";
+    const times = [
+      time("time.charge_schedule_start", "schedule_start", local.start),
+      time("time.charge_schedule_end", "schedule_end", local.end),
+    ].filter(Boolean);
+    setting("switch.charge_schedule", "schedule", "app_schedule", "app_schedule_hint", times.length ? `<div class="app-times">${times.join("<span>–</span>")}</div>` : "");
+    setting("switch.battery_preheat", "preheat", "app_preheat", "app_preheat_hint");
+
+    const row = (more, label, value) => `<div class="data-row"${more}><span>${esc(label)}</span><b>${esc(value)}</b></div>`;
+    const power = (entityId, label) => {
+      const state = this.extra(entityId);
+      return state ? row(` data-more="${esc(entityId)}"`, this.t(label), this.unit(this.kw(state), "kW", 1)) : "";
+    };
+    const station = power(this._config.wallbox_entity, "wallbox") + power(this._config.solar_entity, "solar");
+    if (station) panels.push(`<div class="panel"><div class="panel-title">${t("app_station")}</div>${station}</div>`);
+
+    const data = [];
+    const value = (key, label, text) => this.has(key) && data.push(row(this.more(key), this.t(label), text));
+    if (charging) value("sensor.charge_finish_time", "finished_at", this.clock(this.v("sensor.charge_finish_time")));
+    value("sensor.energy_to_limit", "to_limit", this.unit(this.n("sensor.energy_to_limit"), "kWh", 1));
+    value("sensor.battery_temperature", "battery_temp", this.unit(this.n("sensor.battery_temperature"), "°C"));
+    if (this.v("sensor.last_charge_energy")) {
+      const end = this.attr("sensor.last_charge_energy", "end");
+      value("sensor.last_charge_energy", "last_charge", `${this.unit(this.n("sensor.last_charge_energy"), "kWh", 1)}${end ? ` · ${this.ago(end)}` : ""}`);
+    }
+    if (data.length) panels.push(`<div class="panel"><div class="panel-title">${t("app_charge_data")}</div>${data.join("")}</div>`);
+
+    return `
+      <ha-card class="app-charging${charging ? " active" : ""}">
+        <div class="app">
+          <div class="app-title">${t("app_charging_center")}</div>
+          <div class="percent"${this.more("sensor.soc")}>${this.num(soc)}<small>%</small></div>
+          <div class="percent-sub"${this.more("sensor.charging_state")}>${charging && remaining ? t("app_time_left", { time: this.duration(remaining) }) : esc(status)}</div>
+          ${chassis}
+          ${readings ? `<div class="readings">${readings}</div>` : ""}
+          ${buttons.length ? `<div class="wides">${buttons.join("")}</div>` : ""}
+          <div class="panels">${panels.join("")}</div>
+        </div>
+      </ha-card>`;
+  }
+
+  static get appStyles() {
+    return `
+      .app-charging.active { background: linear-gradient(180deg, #d5f8e8, var(--app-page) 240px); }
+      .percent { text-align: center; font-size: 2.9rem; font-weight: 600; line-height: 1.1; margin-top: 16px; cursor: pointer; }
+      .percent small { font-size: 1.15rem; font-weight: 500; margin-left: 2px; }
+      .percent-sub { text-align: center; font-size: .92rem; margin-top: 2px; color: var(--secondary-text-color); cursor: pointer; }
+      .active .percent-sub { color: var(--primary-text-color); }
+      .chassis { display: block; width: 74%; max-width: 300px; margin: 18px auto 20px; overflow: visible; cursor: pointer; }
+      .hull { fill: #e6e9ec; }
+      .wheel circle { fill: rgba(240, 242, 244, .85); stroke: #dadee2; stroke-width: 1.2; }
+      .pack { fill: #e3e4e6; } .pack.side { fill: #d8dadc; }
+      .sheen { opacity: 0; }
+      .chassis.charging .sheen { opacity: 1; animation: lm-sheen 2.2s ease-in-out infinite; }
+      @keyframes lm-sheen { to { transform: translateX(170px); } }
+      .readings { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; margin: -6px 0 16px; font-size: .84rem; color: var(--secondary-text-color); }
+      .readings span { cursor: pointer; }
+      .wides { display: grid; gap: 8px; margin-bottom: 14px; }
+      .wide { min-height: 46px; border: none; border-radius: 4px; background: #fff; cursor: pointer; font-size: .95rem; transition: background .25s, transform .15s; }
+      .wide:active { transform: scale(.99); }
+      .wide.dark { background: #333538; color: #fff; }
+      .wide.armed, .wide.dark.armed { background: #fff0db; }
+      .panels { display: grid; gap: 10px; }
+      .panel { padding: 16px; }
+      .panel-title { font-size: 1.02rem; }
+      .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+      .panel-head .panel-title { cursor: pointer; }
+      .panel p { margin: 8px 0 0; padding-right: 64px; font-size: .84rem; line-height: 1.45; color: var(--secondary-text-color); }
+      .limit-row { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: start; margin-top: 10px; font-size: .95rem; line-height: 30px; }
+      .limit-track { position: relative; --in: calc(100% - 26px); }
+      .limit-track input { -webkit-appearance: none; appearance: none; display: block; height: 30px; background: none; cursor: pointer; --stops: #14cc66 var(--now), #d2ebdf var(--now), #d2ebdf calc(13px + (100% - 26px) * var(--f)), #ebecec calc(13px + (100% - 26px) * var(--f)); }
+      .limit-track input::-webkit-slider-runnable-track { height: 8px; border-radius: 2px; background: linear-gradient(90deg, var(--stops)); }
+      .limit-track input::-moz-range-track { height: 8px; border-radius: 2px; background: linear-gradient(90deg, var(--stops)); }
+      .limit-track input::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 26px; height: 26px; margin-top: -9px; border: none; border-radius: 50%; background: #fff; box-shadow: 0 1px 10px rgba(0, 0, 0, .22); position: relative; z-index: 1; }
+      .limit-track input::-moz-range-thumb { width: 26px; height: 26px; border: none; border-radius: 50%; background: #fff; box-shadow: 0 1px 10px rgba(0, 0, 0, .22); }
+      .limit-track input:disabled { opacity: .5; }
+      .ticks { position: absolute; inset: 0 0 auto; height: 30px; pointer-events: none; }
+      .ticks i { position: absolute; top: 13px; left: calc(13px + var(--in) * var(--x)); width: 2px; height: 4px; margin-left: -1px; border-radius: 1px; background: #fff; }
+      .optimum { position: relative; height: 30px; margin-top: 2px; pointer-events: none; }
+      .optimum::before { content: ""; position: absolute; top: 0; left: calc(13px + var(--in) * var(--x)); margin-left: -5px; border: 5px solid transparent; border-top: none; border-bottom: 8px solid #c6c9cc; }
+      .optimum span { position: absolute; top: 10px; left: calc(13px + var(--in) * var(--x)); transform: translateX(-50%); font-size: .8rem; line-height: 1.3; white-space: nowrap; color: var(--secondary-text-color); }
+      .app-times { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--divider-color); }
+      .data-row { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; font-size: .9rem; color: var(--secondary-text-color); cursor: pointer; }
+      .data-row + .data-row { border-top: 1px solid var(--divider-color); }
+      .data-row:last-child { padding-bottom: 0; }
+      .data-row b { font-weight: 400; color: var(--primary-text-color); text-align: right; }
+    `;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1447,17 +2105,17 @@ class LeapmotorChargingCard extends LeapmotorBaseCard {
 const DIAL_LENGTH = 326.7;
 
 class LeapmotorClimateCard extends LeapmotorBaseCard {
-  static instantActions = ["temp_up", "temp_down"];
+  static cardKind = "climate";
+
+  static instantActions = ["temp_up", "temp_down", "seat_cycle"];
 
   constructor() {
     super();
     this._local = null;
+    // Not cleared when the card goes away: a value that was just set is still sent.
     this._tempTimer = null;
-  }
-
-  disconnectedCallback() {
-    super.disconnectedCallback();
-    clearTimeout(this._tempTimer);
+    this._seats = {};
+    this._seatTimers = {};
   }
 
   seat(seat, label) {
@@ -1597,6 +2255,8 @@ class LeapmotorClimateCard extends LeapmotorBaseCard {
       defrost: () => this.entityCall("button.windshield_defrost", "button", "press"),
       wheel: () => this.entityCall("switch.steering_wheel_heat", "switch", this.on("switch.steering_wheel_heat") ? "turn_off" : "turn_on"),
       mirror: () => this.entityCall("switch.mirror_heat", "switch", this.on("switch.mirror_heat") ? "turn_off" : "turn_on"),
+      ac: () => this.entityCall("climate.climate", "climate", (this.v("climate.climate") || "off") === "off" ? "turn_on" : "turn_off"),
+      seat_cycle: (el) => this._cycleSeat(el.getAttribute("data-entity")),
       seat: (el) => {
         const key = el.getAttribute("data-entity");
         const level = Number(el.getAttribute("data-level"));
@@ -1664,6 +2324,180 @@ class LeapmotorClimateCard extends LeapmotorBaseCard {
       .switches ha-icon.warm { color: var(--lm-orange); animation: lm-flicker 1.4s ease-in-out infinite; }
     `;
   }
+
+  seatLevel(key) {
+    return this._seats[key] ?? Math.max(0, LEVELS.indexOf(this.v(key) || "off"));
+  }
+
+  /** App design: every tap is one level higher, after the highest it is off again. */
+  _cycleSeat(key) {
+    const level = (this.seatLevel(key) + 1) % LEVELS.length;
+    this._seats = { ...this._seats, [key]: level };
+    this.invalidate();
+    // Like the temperature: several taps become one command to the car.
+    clearTimeout(this._seatTimers[key]);
+    this._seatTimers[key] = setTimeout(() => {
+      this.run(`seat:${key}`, async () => {
+        try {
+          await this.entityCall(key, "select", "select_option", { option: LEVELS[level] });
+        } finally {
+          if (this._seats[key] === level) {
+            const { [key]: _done, ...rest } = this._seats;
+            this._seats = rest;
+          }
+        }
+      });
+    }, 1400);
+  }
+
+  appSeat(seat, label) {
+    const part = (key, kind, icon, name) => {
+      if (!this.has(key)) return "";
+      const level = this.seatLevel(key);
+      const marks = [1, 2, 3].map((value) => `<i${value <= level ? ' class="on"' : ""}></i>`).join("");
+      const text = esc(`${label}: ${this.t(name)} ${level || this.t("off")}`);
+      return `<button class="seat-btn ${kind}${level ? " on" : ""}${this._pending.has(`seat:${key}`) ? " pending" : ""}" data-action="seat_cycle" data-entity="${esc(key)}" aria-label="${text}" title="${text}"><span class="disc">${this.line(icon)}</span><span class="marks">${marks}</span></button>`;
+    };
+    return (
+      part(`select.seat_heat_${seat}`, "heat", "heat", "seat_heat") +
+      part(`select.seat_ventilation_${seat}`, "vent", "fan", "seat_vent")
+    );
+  }
+
+  /** The temperature page of the app: the cabin from above with its heaters. */
+  appBody() {
+    const state = this.st("climate.climate");
+    if (!state) return this.body();
+    const t = (key, vars) => esc(this.t(key, vars));
+    const mode = this.v("climate.climate") || "off";
+    const min = state.attributes.min_temp ?? 18;
+    const max = state.attributes.max_temp ?? 32;
+    const target = this._local?.temperature ?? state.attributes.temperature ?? 22;
+    const interior = this.n("sensor.interior_temperature") ?? state.attributes.current_temperature ?? null;
+
+    const rightHand = RIGHT_HAND_DRIVE.has(this._hass.config?.country);
+    const driverX = rightHand ? 246 : 99;
+    const seats = [["driver", driverX], ["passenger", 345 - driverX]]
+      .map(([seat, x]) => [this.appSeat(seat, this.t(seat)), x])
+      .filter(([content]) => content)
+      .map(([content, x]) => `<div class="spot seat-pill" style="left:${((x / 345) * 100).toFixed(1)}%;top:31%">${content}</div>`)
+      .join("");
+    const heater = (key, action, icon, label, x, y, extra = "") =>
+      this.has(key)
+        ? `<button class="spot heater${this.on(key) ? " on" : ""}${this._pending.has(action) ? " pending" : ""}${extra}" style="left:${((x / 345) * 100).toFixed(1)}%;top:${y}%" data-action="${action}" role="switch" aria-checked="${this.on(key)}" aria-label="${t(label)}" title="${t(label)}"><span class="disc">${this.line(icon)}</span></button>`
+        : "";
+
+    const seat = (x) => `
+      <g transform="translate(${x} 0)">
+        <path class="s1" d="M-42 86Q-41 75-28 74H28Q41 75 42 86L47 164H-47z"></path>
+        <path class="s2" d="M-30 79H30L24 160Q23 164 18 164H-18Q-23 164-24 160z"></path>
+        <path class="seam" d="M-27 122H27"></path>
+        <path class="s1" d="M-48 158Q-52 190-50 206Q-47 218-35 220Q0 226 35 220Q47 218 50 206Q52 190 48 158Q44 152 40 160Q34 166 24 166H-24Q-34 166-40 160Q-44 152-48 158z"></path>
+        <path class="s3" d="M-30 188Q-31 181-24 182Q0 186 24 182Q31 181 30 188L27 200Q26 204 20 204H-20Q-26 204-27 200z"></path>
+      </g>`;
+    const rear = (x) => `
+      <g transform="translate(${x} 0)">
+        <path class="s1" d="M-44 256Q-43 244-30 243H30Q43 244 44 256L46 332H-46z"></path>
+        <path class="s2" d="M-36 249H36L29 322Q28 328 22 328H-22Q-28 328-29 322z"></path>
+        <path class="seam" d="M-33 292H33"></path>
+        <path class="s1" d="M-48 334H48L50 410H-50z"></path>
+        <path class="seam" d="M-26 344L-28 406M26 344L28 406"></path>
+      </g>`;
+    const cabin = `
+      <svg class="cabin-svg" viewBox="0 0 345 415" aria-hidden="true">
+        <defs>
+          <linearGradient id="lm-fade-v" x1="0" y1="0" x2="0" y2="1"><stop offset=".02" stop-color="#000"></stop><stop offset=".16" stop-color="#fff"></stop><stop offset=".78" stop-color="#fff"></stop><stop offset=".99" stop-color="#000"></stop></linearGradient>
+          <mask id="lm-cabin-mask"><rect width="345" height="415" fill="url(#lm-fade-v)"></rect></mask>
+          <linearGradient id="lm-floor" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#dfe5eb"></stop><stop offset=".2" stop-color="#c3cad3"></stop><stop offset=".5" stop-color="#aab2bd"></stop><stop offset=".8" stop-color="#c3cad3"></stop><stop offset="1" stop-color="#dfe5eb"></stop></linearGradient>
+          <linearGradient id="lm-seat" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e3e8ed"></stop><stop offset="1" stop-color="#f7f9fb"></stop></linearGradient>
+          <linearGradient id="lm-panel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9dfe5"></stop><stop offset="1" stop-color="#eef2f5"></stop></linearGradient>
+        </defs>
+        <g mask="url(#lm-cabin-mask)">
+          <path class="side" d="M26 20Q40 14 48 30L50 130Q44 150 48 170L50 400H32Q26 300 24 200z"></path>
+          <path class="side" d="M319 20Q305 14 297 30L295 130Q301 150 297 170L295 400H313Q319 300 321 200z"></path>
+          <rect x="46" y="24" width="253" height="390" fill="url(#lm-floor)"></rect>
+          <path class="console" d="M151 36H194L197 196Q197 200 193 200H152Q148 200 148 196z"></path>
+          <rect class="cup" x="154" y="78" width="17" height="18" rx="6"></rect><rect class="cup" x="174" y="78" width="17" height="18" rx="6"></rect>
+          <path class="seam" d="M172.500 112V180M150 112H195"></path>
+          <g transform="translate(${driverX - 2} 54)"><ellipse class="steer" rx="34" ry="21"></ellipse><path class="steer-hub" d="M-14-4Q0-9 14-4L10 9H-10z"></path><path class="steer" d="M-33 0H-13M13 0H33"></path></g>
+          ${seat(99)}${seat(246)}
+          <path class="s1" d="M149 243H196V332H149zM147 334H198V410H147z"></path>
+          ${rear(99)}${rear(246)}
+        </g>
+      </svg>`;
+
+    const tiles = [this.appButton("ac", "power_fan", this.t("app_ac"), { active: mode !== "off" })];
+    if (this.has("button.quick_cool")) tiles.push(this.appButton("quick_cool", "snow", this.t("app_fast_cool")));
+    if (this.has("button.quick_heat")) tiles.push(this.appButton("quick_heat", "sun", this.t("app_fast_heat")));
+    if (state.attributes.hvac_modes?.includes("fan_only")) {
+      tiles.push(this.appButton("mode_fan_only", "wind", this.t("ventilate"), { active: mode === "fan_only" }));
+    }
+    if (this.has("button.windshield_defrost")) {
+      tiles.push(this.appButton("defrost", "defrost", this.t("app_defrost"), { active: state.attributes.hvac_action === "defrosting" }));
+    }
+
+    return `
+      <ha-card class="app-climate">
+        <div class="app">
+          <div class="app-title">${t("app_cabin")}</div>
+          <div class="cabin-temp"${this.more("sensor.interior_temperature")}>${interior !== null ? t("app_cabin_temp", { temp: this.unit(interior, "°C", 1) }) : "&nbsp;"}</div>
+          <div class="cabin">
+            ${cabin}
+            ${heater("switch.mirror_heat", "mirror", "mirror_heat", "mirrors", 40, 5)}
+            ${heater("switch.mirror_heat", "mirror", "mirror_heat", "mirrors", 305, 5, " flip")}
+            ${heater("switch.steering_wheel_heat", "wheel", "wheel_heat", "steering_wheel", driverX, 14)}
+            ${seats}
+          </div>
+          <div class="panel set-temp${this._pending.has("temperature") ? " pending" : ""}">
+            <button class="step" data-action="temp_down" aria-label="-"${target <= min ? " disabled" : ""}>${this.line("minus")}</button>
+            <div class="set-value disc"${this.more("climate.climate")}><span>${this.num(target)}<small>°C</small></span></div>
+            <button class="step" data-action="temp_up" aria-label="+"${target >= max ? " disabled" : ""}>${this.line("plus")}</button>
+          </div>
+          <div class="app-tiles">${tiles.join("")}</div>
+          <p class="note">${t("app_cabin_note")}</p>
+        </div>
+      </ha-card>`;
+  }
+
+  static get appStyles() {
+    return `
+      ha-card.app-climate { background: linear-gradient(180deg, #fff 58px, var(--app-page) 58px); }
+      .cabin-temp { text-align: center; font-size: .96rem; margin-top: 26px; cursor: pointer; }
+      .cabin { position: relative; max-width: 360px; margin: 8px auto 4px; }
+      .cabin-svg { display: block; width: 100%; height: auto; }
+      .side { fill: #e9eef2; }
+      .s1 { fill: url(#lm-seat) #edf1f4; stroke: #c9d0d7; stroke-width: 1; }
+      .s2 { fill: url(#lm-panel) #e4e9ee; stroke: #c3cad2; stroke-width: .8; }
+      .s3 { fill: #f4f7f9; stroke: #cdd4da; stroke-width: 1; }
+      .seam { fill: none; stroke: #c6cdd4; stroke-width: .9; }
+      .console { fill: #b4bcc6; stroke: #a7b0bb; stroke-width: .8; }
+      .cup { fill: #a3acb8; stroke: #98a2af; }
+      .steer { fill: none; stroke: #e6ebef; stroke-width: 5; }
+      .steer-hub { fill: #eef2f5; stroke: #d2d8de; }
+      .spot { position: absolute; transform: translate(-50%, -50%); border-radius: 5px; background: rgba(255, 255, 255, .88); }
+      .heater { width: 42px; height: 42px; padding: 0; border: none; cursor: pointer; display: grid; place-items: center; transition: background .25s; }
+      .heater.on { color: #f08a00; background: #fff; }
+      .heater .line { width: 25px; height: 25px; }
+      .heater.flip .line { transform: scaleX(-1); }
+      .seat-pill { display: flex; }
+      .seat-btn { width: 44px; height: 44px; padding: 5px 0 0; border: none; background: none; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+      .seat-btn .line { width: 22px; height: 22px; }
+      .seat-btn.heat.on .disc { color: #f08a00; } .seat-btn.vent.on .disc { color: #1ba9ee; }
+      .marks { display: flex; gap: 2px; }
+      .marks i { width: 6px; height: 2px; border-radius: 1px; background: #cdd2d6; }
+      .heat .marks i.on { background: #f08a00; } .vent .marks i.on { background: #1ba9ee; }
+      .set-temp { display: flex; align-items: center; justify-content: center; gap: 24px; padding: 16px 12px; }
+      .step { width: 68px; height: 32px; padding: 0; border: none; border-radius: 999px; background: #f1f5f8; cursor: pointer; display: grid; place-items: center; transition: transform .15s, background .2s; }
+      .step:hover { background: #e7edf1; } .step:active { transform: scale(.94); } .step[disabled] { opacity: .35; cursor: default; }
+      .step .line { width: 20px; height: 20px; stroke-width: 2.2; }
+      .set-value { min-width: 76px; font-size: 1.85rem; line-height: 1.1; cursor: pointer; }
+      .set-value small { font-size: .95rem; margin-left: 1px; }
+      .app-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+      .app-tiles .cap { font-size: .78rem; }
+      @container (max-width: 350px) { .app-tiles .tile { padding: 10px 2px; } .app-tiles .cap { font-size: .7rem; } }
+      .note { margin: 18px 8px 2px; text-align: center; font-size: .82rem; line-height: 1.5; color: var(--secondary-text-color); }
+    `;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1671,9 +2505,12 @@ class LeapmotorClimateCard extends LeapmotorBaseCard {
 // ---------------------------------------------------------------------------
 
 class LeapmotorStatusCard extends LeapmotorBaseCard {
+  static cardKind = "status";
+
   static get editorSchema() {
     return [
       { name: "device_id", selector: { device: { integration: DOMAIN } } },
+      DESIGN_FIELD,
       { name: "show_picture", selector: { boolean: {} } },
       { name: "image", selector: { text: {} } },
     ];
@@ -1872,6 +2709,25 @@ class LeapmotorStatusCard extends LeapmotorBaseCard {
       @keyframes lm-shimmer { to { background-position: -200% 0; } }
     `;
   }
+
+  static get appStyles() {
+    return `
+      .card { padding: 20px 14px 16px; }
+      .subtitle { margin-top: 4px; }
+      .photo-wrap .stack .base { max-height: 230px; }
+      .lock-chip, .lock-chip.unlocked { position: static; display: flex; width: fit-content; margin: 10px auto 0; padding: 5px 12px; background: #fff; }
+      .lock-chip { color: #0a8f46; }
+      @container (max-width: 440px) { .below { grid-template-columns: 1fr; } }
+      .tire-tile, .item { background: #fff; border-radius: 4px; }
+      .tire-tile span { color: var(--secondary-text-color); }
+      .tire-tile b { font-weight: 500; }
+      .tire-tile.bad { background: #fdecec; }
+      .item { padding: 13px 14px; }
+      .item.open { background: #fff0db; }
+      .item b { font-weight: 400; }
+      .shell { fill: #fff; } .roof { fill: #e9edf0; }
+    `;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1879,6 +2735,8 @@ class LeapmotorStatusCard extends LeapmotorBaseCard {
 // ---------------------------------------------------------------------------
 
 class LeapmotorStatsCard extends LeapmotorBaseCard {
+  static cardKind = "stats";
+
   split(key, label) {
     if (!this.has(key) || this.v(key) === undefined) return "";
     const attrs = this.st(key).attributes;
@@ -1963,6 +2821,18 @@ class LeapmotorStatsCard extends LeapmotorBaseCard {
       .day .name { font-size: .72rem; color: var(--secondary-text-color); }
     `;
   }
+
+  static get appStyles() {
+    return `
+      .card { padding: 20px 14px 16px; }
+      .kpi { padding: 10px; column-gap: 8px; background: #fff; border-radius: 4px; }
+      .kpi b { font-size: .92rem; font-weight: 500; white-space: normal; }
+      .split { padding: 14px 16px; border-radius: 8px; background: #fff; }
+      .section-title { text-transform: none; letter-spacing: 0; font-size: .92rem; font-weight: 400; color: var(--primary-text-color); margin: 18px 2px 8px; }
+      .week { padding: 14px 12px 12px; border-radius: 8px; background: #fff; }
+      .day .fill { background: linear-gradient(180deg, #7bfbd3, #14c864); }
+    `;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1970,8 +2840,19 @@ class LeapmotorStatsCard extends LeapmotorBaseCard {
 // ---------------------------------------------------------------------------
 
 const EDITOR_LABELS = {
-  en: { device_id: "Vehicle", show_picture: "Show the pictures from the app", image: "Own picture instead (URL, optional)", wallbox_entity: "Wallbox power sensor (optional)", solar_entity: "Solar power sensor (optional)" },
-  de: { device_id: "Fahrzeug", show_picture: "Bilder aus der App anzeigen", image: "Stattdessen eigenes Bild (URL, optional)", wallbox_entity: "Leistungssensor der Wallbox (optional)", solar_entity: "PV-Leistungssensor (optional)" },
+  en: { device_id: "Vehicle", design: "Design", show_picture: "Show the pictures from the app", image: "Own picture instead (URL, optional)", wallbox_entity: "Wallbox power sensor (optional)", solar_entity: "Solar power sensor (optional)" },
+  de: { device_id: "Fahrzeug", design: "Design", show_picture: "Bilder aus der App anzeigen", image: "Stattdessen eigenes Bild (URL, optional)", wallbox_entity: "Leistungssensor der Wallbox (optional)", solar_entity: "PV-Leistungssensor (optional)" },
+};
+
+const DESIGN_OPTIONS = {
+  en: [
+    { value: DESIGN_ANIMATED, label: "Animated (follows your theme)" },
+    { value: DESIGN_APP, label: "Like the Leapmotor app (light)" },
+  ],
+  de: [
+    { value: DESIGN_ANIMATED, label: "Animiert (passt sich deinem Theme an)" },
+    { value: DESIGN_APP, label: "Wie die Leapmotor-App (hell)" },
+  ],
 };
 
 class LeapmotorCardEditor extends HTMLElement {
@@ -1983,6 +2864,18 @@ class LeapmotorCardEditor extends HTMLElement {
   set hass(hass) {
     this._hass = hass;
     this._render();
+  }
+
+  /** The schema with the design names in the user's language; built once per language. */
+  _localSchema() {
+    const lang = langOf(this._hass);
+    if (this._schemaLang !== lang) {
+      this._schemaLang = lang;
+      this._schema = (this.schema || LeapmotorBaseCard.editorSchema).map((field) =>
+        field === DESIGN_FIELD ? { name: field.name, selector: { select: { mode: "list", options: DESIGN_OPTIONS[lang] } } } : field,
+      );
+    }
+    return this._schema;
   }
 
   _render() {
@@ -2000,10 +2893,11 @@ class LeapmotorCardEditor extends HTMLElement {
       });
       this.appendChild(this._form);
     }
-    const schema = this.schema || LeapmotorBaseCard.editorSchema;
+    const schema = this._localSchema();
     this._form.hass = this._hass;
     this._form.schema = schema;
-    const defaults = schema.some((field) => field.name === "show_picture") ? { show_picture: true } : {};
+    const defaults = { design: DESIGN_ANIMATED };
+    if (schema.some((field) => field.name === "show_picture")) defaults.show_picture = true;
     this._form.data = { ...defaults, ...this._config };
   }
 }
@@ -2021,6 +2915,19 @@ const DETAIL_GROUPS = [
 ];
 
 class LeapmotorDashboardStrategy extends HTMLElement {
+  /** Options of the whole dashboard, shown by "Edit dashboard". */
+  static getConfigElement() {
+    const editor = document.createElement("leapmotor-card-editor");
+    editor.schema = [
+      DESIGN_FIELD,
+      { name: "wallbox_entity", selector: { entity: { domain: "sensor", device_class: "power" } } },
+      { name: "solar_entity", selector: { entity: { domain: "sensor", device_class: "power" } } },
+      { name: "show_picture", selector: { boolean: {} } },
+      { name: "image", selector: { text: {} } },
+    ];
+    return editor;
+  }
+
   static async generate(config, hass) {
     const t = (key) => translate(hass, key);
     const devices = leapmotorDevices(hass);
@@ -2030,6 +2937,8 @@ class LeapmotorDashboardStrategy extends HTMLElement {
     const extras = {};
     if (config.wallbox_entity) extras.wallbox_entity = config.wallbox_entity;
     if (config.solar_entity) extras.solar_entity = config.solar_entity;
+    const app = config.design === DESIGN_APP;
+    const look = app ? { design: DESIGN_APP } : {};
     const views = [];
     devices.forEach((deviceId, index) => {
       const map = entityMap(hass, deviceId);
@@ -2042,16 +2951,20 @@ class LeapmotorDashboardStrategy extends HTMLElement {
         ...(config.image ? { image: config.image } : {}),
       };
       const sections = [
-        { type: "grid", column_span: 2, cards: [{ type: "custom:leapmotor-vehicle-card", device_id: deviceId, ...pictureOptions }] },
-        { type: "grid", cards: [{ type: "custom:leapmotor-charging-card", device_id: deviceId, ...extras }] },
-        { type: "grid", cards: [{ type: "custom:leapmotor-climate-card", device_id: deviceId }] },
-        { type: "grid", cards: [{ type: "custom:leapmotor-status-card", device_id: deviceId, ...pictureOptions }] },
+        // In the app design the pages of the app stand next to each other like phone screens.
+        { type: "grid", ...(app ? {} : { column_span: 2 }), cards: [{ type: "custom:leapmotor-vehicle-card", device_id: deviceId, ...look, ...pictureOptions }] },
+        { type: "grid", cards: [{ type: "custom:leapmotor-charging-card", device_id: deviceId, ...look, ...extras }] },
+        { type: "grid", cards: [{ type: "custom:leapmotor-climate-card", device_id: deviceId, ...look }] },
+        { type: "grid", cards: [{ type: "custom:leapmotor-status-card", device_id: deviceId, ...look, ...pictureOptions }] },
       ];
       const location = map["device_tracker.location"];
       if (location) {
-        sections.push({ type: "grid", cards: [{ type: "map", entities: [location], hours_to_show: 24, default_zoom: 15, theme_mode: "auto" }] });
+        const mapCard = { type: "map", entities: [location], hours_to_show: 24, default_zoom: 15, theme_mode: app ? "light" : "auto" };
+        // The app shows the map below the vehicle.
+        if (app) sections[0].cards.push(mapCard);
+        else sections.push({ type: "grid", cards: [mapCard] });
       }
-      sections.push({ type: "grid", cards: [{ type: "custom:leapmotor-stats-card", device_id: deviceId }] });
+      sections.push({ type: "grid", cards: [{ type: "custom:leapmotor-stats-card", device_id: deviceId, ...look }] });
       if (graph.length) {
         sections.push({ type: "grid", cards: [{ type: "history-graph", title: t("history"), hours_to_show: 48, entities: graph }] });
       }

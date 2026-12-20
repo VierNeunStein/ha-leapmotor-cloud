@@ -123,6 +123,7 @@ strategy:
   # optional:
   wallbox_entity: sensor.wallbox_leistung
   solar_entity: sensor.pv_leistung
+  design: app          # oder animated (Standard)
 ```
 
 Die Strategie erzeugt pro Fahrzeug eine Ansicht (Fahrzeug, Laden, Klima, Status, Karte,
@@ -130,6 +131,14 @@ Statistik, Verlauf) und eine Ansicht mit allen Entitäten. Sobald ein echtes Fah
 wird das simulierte ausgeblendet. Die Karten lassen sich auch einzeln verwenden (siehe
 [englische Anleitung](README.md#dashboard)); schwer rückgängig zu machende Befehle (Entriegeln,
 Heckklappe/Fenster öffnen, Stecker lösen) brauchen einen zweiten Tipp zur Bestätigung.
+
+Es gibt zwei Designs. `animated` (Standard) passt sich dem Theme von Home Assistant an. `app`
+sieht aus wie die Leapmotor-App und ist immer hell: die Startseite mit Reichweite, runden Knöpfen
+und Klima-Kachel, das Ladezentrum und die Temperaturregelung mit dem Innenraum von oben. Auswählen
+unter ⋮ → *Dashboard bearbeiten* oder pro Karte im Karten-Editor. Wie in der App haben Heizen/Kühlen
+und die Lüfterstufe dort keine eigenen Knöpfe: dafür auf die eingestellte Temperatur tippen.
+App-Funktionen ohne Entität in Home Assistant (Bluetooth-Schlüssel, Klima-Zeitpläne) werden nicht
+angezeigt.
 
 ## Laden optimieren
 
