@@ -7,7 +7,7 @@
  */
 
 const DOMAIN = "leapmotor_cloud";
-const VERSION = "1.2.0";
+const VERSION = "1.2.1";
 const DOCS_URL = "https://github.com/VierNeunStein/ha-leapmotor-cloud";
 
 const STRINGS = {
@@ -268,7 +268,7 @@ const STRINGS = {
     app_ac: "A/C-Schalter",
     app_fast_cool: "Schnelles Kühlen",
     app_fast_heat: "Schnelles Beheizen",
-    app_defrost: "Auftauen der Windschutzscheibe",
+    app_defrost: "Auftauen der Windschutz\u00adscheibe",
     app_cabin_note: "Die ferngesteuerte Klimatisierung schaltet sich nach 20 Minuten von selbst ab, um Energie zu sparen.",
     app_unlock_charger: "Ladestecker entriegeln",
     app_limit: "Oberes Ladelimit",
@@ -1725,7 +1725,7 @@ class LeapmotorVehicleCard extends LeapmotorBaseCard {
       .mileage-text { position: absolute; left: 22px; top: 20px; font-size: .92rem; cursor: pointer; }
       .mileage-text b { font-size: 1.9rem; font-weight: 400; line-height: 1.35; }
       .mileage-more { position: absolute; right: 20px; bottom: 22px; border: none; border-radius: 999px; padding: 6px 12px; color: #fff; font-size: .86rem; cursor: pointer; background: linear-gradient(90deg, rgba(58, 118, 150, .85), rgba(98, 168, 208, .95)); }
-      @container (max-width: 350px) { .page .cap { font-size: .7rem; } }
+      @container (max-width: 350px) { .page .cap { font-size: .7rem; } .square { padding-left: 14px; padding-right: 8px; } .square-title { font-size: .92rem; } }
       @container (min-width: 620px) {
         .page { flex-basis: 50%; }
         .page-dots { visibility: hidden; min-height: 18px; height: 18px; }
@@ -2494,7 +2494,7 @@ class LeapmotorClimateCard extends LeapmotorBaseCard {
       .set-value small { font-size: .95rem; margin-left: 1px; }
       .app-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
       .app-tiles .cap { font-size: .78rem; }
-      @container (max-width: 350px) { .app-tiles .tile { padding: 10px 2px; } .app-tiles .cap { font-size: .7rem; } }
+      @container (max-width: 400px) { .app-tiles .tile { padding: 10px 3px; } .app-tiles .cap { font-size: .72rem; } }
       .note { margin: 18px 8px 2px; text-align: center; font-size: .82rem; line-height: 1.5; color: var(--secondary-text-color); }
     `;
   }
@@ -2648,7 +2648,7 @@ class LeapmotorStatusCard extends LeapmotorBaseCard {
   static get styles() {
     return `
       .layout { display: grid; grid-template-columns: minmax(170px, 1.3fr) 1fr; gap: 12px; align-items: center; margin-top: 6px; }
-      @container (max-width: 340px) { .layout { grid-template-columns: 1fr; } }
+      @container (max-width: 370px) { .layout { grid-template-columns: 1fr; } }
       ha-card { container-type: inline-size; }
       svg.top { width: 100%; max-height: 330px; overflow: visible; }
       .shell { fill: color-mix(in srgb, var(--primary-text-color) 13%, var(--card-background-color, #fff)); stroke: color-mix(in srgb, var(--primary-text-color) 32%, transparent); stroke-width: 1.5; }
@@ -2826,7 +2826,8 @@ class LeapmotorStatsCard extends LeapmotorBaseCard {
     return `
       .card { padding: 20px 14px 16px; }
       .kpi { padding: 10px; column-gap: 8px; background: #fff; border-radius: 4px; }
-      .kpi b { font-size: .92rem; font-weight: 500; white-space: normal; }
+      .kpis { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+      .kpi b { font-size: .84rem; font-weight: 500; white-space: normal; }
       .split { padding: 14px 16px; border-radius: 8px; background: #fff; }
       .section-title { text-transform: none; letter-spacing: 0; font-size: .92rem; font-weight: 400; color: var(--primary-text-color); margin: 18px 2px 8px; }
       .week { padding: 14px 12px 12px; border-radius: 8px; background: #fff; }

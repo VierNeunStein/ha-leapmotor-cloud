@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.1
+
+- App design: on narrow phones the windscreen button, the average consumption and the vehicle status fit their
+  tiles.
+- Both designs: on narrow phones the list of the status card is no longer cut off when the car is shown as a
+  drawing.
+- README: screenshots of both designs.
+
 ## 1.2.0
 
 - Two designs to choose from: the animated cards as before (`animated`, still the default) and
