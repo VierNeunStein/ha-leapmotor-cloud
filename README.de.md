@@ -1,8 +1,8 @@
 # Leapmotor Cloud für Home Assistant
 
 Leapmotor-Fahrzeuge (C10, B10, T03, C11, C16, …) in Home Assistant überwachen und steuern –
-mit dem Funktionsumfang der offiziellen App, einem animierten Dashboard und allen Daten, die
-man zum Optimieren des Ladens braucht.
+mit dem Funktionsumfang der offiziellen App, einem Dashboard in zwei Designs und allen Daten,
+die man zum Optimieren des Ladens braucht.
 
 🇬🇧 [English version](README.md)
 
@@ -10,8 +10,17 @@ man zum Optimieren des Ladens braucht.
 > keine öffentliche Schnittstelle; die Integration nutzt dieselbe Cloud wie die App und kann
 > aufhören zu funktionieren, wenn Leapmotor sie ändert. Nutzung auf eigene Gefahr.
 
-*Screenshots mit einem echten Leapmotor B10. Das Auto wird mit den Bildern aus der App
-angezeigt, in seiner echten Farbe.*
+## Screenshots
+
+Das Dashboard gibt es in zwei Designs: `animated` passt sich dem Theme von Home Assistant an, `app`
+sieht aus wie die Leapmotor-App. Umschalten: siehe [Dashboard](#dashboard).
+
+![Beide Designs nebeneinander: links animiert, rechts wie die Leapmotor-App](docs/images/designs-de.jpg)
+
+*Das Auto ist ein Leapmotor B10, angezeigt mit den Bildern aus der App in seiner echten Farbe. Die
+Screenshots unter „animated“ stammen von einem echten Auto, die anderen zeigen erfundene Werte.*
+
+### Design `animated` (Standard)
 
 ![Fahrzeugkarte](docs/images/vehicle.png)
 
@@ -24,6 +33,16 @@ Offene Türen, Heckklappe und das Ladekabel werden wie in der App angezeigt:
 | Status | Statistik |
 |---|---|
 | ![Statuskarte](docs/images/status.png) | ![Statistikkarte](docs/images/statistics.png) |
+
+### Design `app`
+
+Startseite, Ladezentrum und Temperaturregelung:
+
+![Startseite, Ladezentrum und Temperaturregelung im App-Design](docs/images/app-de.jpg)
+
+Status und Statistik:
+
+![Status und Statistik im App-Design](docs/images/app-more-de.jpg)
 
 ## Funktionen
 
@@ -132,8 +151,8 @@ wird das simulierte ausgeblendet. Die Karten lassen sich auch einzeln verwenden 
 [englische Anleitung](README.md#dashboard)); schwer rückgängig zu machende Befehle (Entriegeln,
 Heckklappe/Fenster öffnen, Stecker lösen) brauchen einen zweiten Tipp zur Bestätigung.
 
-Es gibt zwei Designs. `animated` (Standard) passt sich dem Theme von Home Assistant an. `app`
-sieht aus wie die Leapmotor-App und ist immer hell: die Startseite mit Reichweite, runden Knöpfen
+Es gibt zwei Designs ([Screenshots](#screenshots)). `animated` (Standard) passt sich dem Theme von
+Home Assistant an. `app` sieht aus wie die Leapmotor-App und ist immer hell: die Startseite mit Reichweite, runden Knöpfen
 und Klima-Kachel, das Ladezentrum und die Temperaturregelung mit dem Innenraum von oben. Auswählen
 unter ⋮ → *Dashboard bearbeiten* oder pro Karte im Karten-Editor. Wie in der App haben Heizen/Kühlen
 und die Lüfterstufe dort keine eigenen Knöpfe: dafür auf die eingestellte Temperatur tippen.

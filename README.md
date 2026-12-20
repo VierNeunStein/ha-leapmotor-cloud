@@ -5,7 +5,7 @@
 [![Validate](https://github.com/VierNeunStein/ha-leapmotor-cloud/actions/workflows/validate.yml/badge.svg)](https://github.com/VierNeunStein/ha-leapmotor-cloud/actions/workflows/validate.yml)
 
 Monitor and control Leapmotor vehicles (C10, B10, T03, C11, C16, …) from Home Assistant, with
-the same functions as the official app, an animated dashboard and everything you need to
+the same functions as the official app, a dashboard in two designs and everything you need to
 optimise charging.
 
 🇩🇪 [Deutsche Anleitung](README.de.md)
@@ -14,8 +14,17 @@ optimise charging.
 > Leapmotor offers no public API; the integration talks to the same cloud as the app and may
 > stop working when Leapmotor changes it. Use it at your own risk.
 
-*Screenshots with a real Leapmotor B10. The car is shown with the app's own pictures, in its
-real colour.*
+## Screenshots
+
+The dashboard comes in two designs: `animated` follows your Home Assistant theme, `app` looks like
+the Leapmotor app. How to switch: see [Dashboard](#dashboard).
+
+![Both designs side by side: animated on the left, like the Leapmotor app on the right](docs/images/designs-en.jpg)
+
+*The car is a Leapmotor B10, shown with the app's own pictures in its real colour. The screenshots
+under “animated” come from a real car, the others show made-up values.*
+
+### Design `animated` (default)
 
 ![Vehicle card](docs/images/vehicle.png)
 
@@ -28,6 +37,16 @@ Open doors, tailgate and the charging cable are shown like in the app:
 | Status | Statistics |
 |---|---|
 | ![Status card](docs/images/status.png) | ![Statistics card](docs/images/statistics.png) |
+
+### Design `app`
+
+Start page, charging centre and temperature control:
+
+![Start page, charging centre and temperature control in the app design](docs/images/app-en.jpg)
+
+Status and statistics:
+
+![Status and statistics in the app design](docs/images/app-more-en.jpg)
 
 ## Features
 
@@ -129,8 +148,8 @@ strategy:
 The strategy creates a view per vehicle (vehicle, charging, climate, status, map, statistics,
 history) and a view with all entities. When a real vehicle exists, the simulated one is hidden.
 
-There are two designs. `animated` (the default) follows your Home Assistant theme. `app` looks
-like the Leapmotor app, always light: the start page with range, round buttons and climate tile,
+There are two designs ([screenshots](#screenshots)). `animated` (the default) follows your Home
+Assistant theme. `app` looks like the Leapmotor app, always light: the start page with range, round buttons and climate tile,
 the charging centre and the temperature control with the cabin from above. Choose it under ⋮ →
 *Edit dashboard*, or per card in the card editor. As in the app, heating/cooling mode and fan speed
 have no buttons of their own there: tap the set temperature to change them. App functions without
