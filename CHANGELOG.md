@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.2
 
 - An internet or cloud outage no longer discards the session and no longer uses up the limited number of
   logins; before, data could stay away for hours after a short outage. The limit now also holds when Home Assistant

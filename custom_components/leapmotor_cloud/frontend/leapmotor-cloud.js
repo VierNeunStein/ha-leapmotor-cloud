@@ -7,7 +7,7 @@
  */
 
 const DOMAIN = "leapmotor_cloud";
-const VERSION = "1.2.1";
+const VERSION = "1.2.2";
 const DOCS_URL = "https://github.com/VierNeunStein/ha-leapmotor-cloud";
 
 const STRINGS = {
