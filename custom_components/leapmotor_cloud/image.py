@@ -11,7 +11,7 @@ from homeassistant.util import dt as dt_util
 
 from .api.pictures import preview_name
 from .coordinator import LeapmotorConfigEntry, LeapmotorCoordinator
-from .entity import LeapmotorEntity
+from .entity import LeapmotorEntity, async_add_per_vehicle
 from .picture_store import picture_root, read_picture
 
 PARALLEL_UPDATES = 1
@@ -23,10 +23,13 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up the picture; the demo vehicle has none."""
-    coordinator = entry.runtime_data
-    if coordinator.client.is_demo:
+    if entry.runtime_data.client.is_demo:
         return
-    async_add_entities(LeapmotorPicture(hass, coordinator, vin) for vin in coordinator.data)
+    async_add_per_vehicle(
+        entry,
+        async_add_entities,
+        lambda coordinator, vin, _data: [LeapmotorPicture(hass, coordinator, vin)],
+    )
 
 
 class LeapmotorPicture(LeapmotorEntity, ImageEntity):

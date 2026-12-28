@@ -418,12 +418,16 @@ class LeapmotorConfigFlow(ConfigFlow, domain=DOMAIN):
             },
         )
 
+    def _keep_session(self, client: LeapmotorCloudClient, unique_id: str | None) -> None:
+        """Hand the session over to the entry, so that its setup does not log in again."""
+        if client.session is not None:
+            self.hass.data.setdefault(DATA_PENDING_SESSIONS, {})[unique_id] = (
+                client.session.to_dict()
+            )
+
     def _async_finish(self) -> ConfigFlowResult:
         assert self._client is not None
-        if self._client.session is not None:
-            self.hass.data.setdefault(DATA_PENDING_SESSIONS, {})[self.unique_id] = (
-                self._client.session.to_dict()
-            )
+        self._keep_session(self._client, self.unique_id)
         return self.async_create_entry(
             title=f"Leapmotor ({self._data[CONF_USERNAME]})",
             data=self._data,
@@ -544,6 +548,7 @@ class LeapmotorConfigFlow(ConfigFlow, domain=DOMAIN):
                 raise
             self._presented = err.presented
             return await self.async_step_server_certificate()
+        self._keep_session(client, entry.unique_id)
         updates = dict(self._changes)
         if verify and pinned is not None:
             updates[CONF_SERVER_CERT] = base64.b64encode(pinned).decode("ascii")
@@ -674,6 +679,8 @@ class LeapmotorOptionsFlow(OptionsFlowWithReload):
                     errors["base"] = "invalid_pin"
                 except LeapmotorError as err:
                     _LOGGER.debug("PIN could not be verified: %s", err)
+                else:
+                    coordinator.pin_confirmed(vehicle.vin, pin)
                 if not errors:
                     self._pins[vehicle.vin] = pin
             if not errors:

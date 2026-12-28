@@ -91,6 +91,11 @@ def _float(raw: Any) -> float | None:
     return value if math.isfinite(value) else None
 
 
+def _items(raw: Any) -> list[Any]:
+    """Return ``raw`` if it is a list; anything else counts as empty."""
+    return raw if isinstance(raw, list) else []
+
+
 def _int(raw: Any) -> int | None:
     value = _float(raw)
     return int(value) if value is not None else None
@@ -141,7 +146,10 @@ def parse_timestamp(raw: Any) -> datetime | None:
             number /= 1000.0
         if number < 1_000_000_000:
             return None
-        return datetime.fromtimestamp(number, UTC)
+        try:
+            return datetime.fromtimestamp(number, UTC)
+        except (OverflowError, ValueError, OSError):
+            return None
     try:
         parsed = datetime.fromisoformat(str(raw).strip().replace("Z", "+00:00"))
     except ValueError:
@@ -568,7 +576,7 @@ def parse_mileage(data: dict[str, Any], *, energy_in_wh: bool = False) -> dict[s
     days: list[dict[str, Any]] = []
     energy_total = 0.0
     energy_known = False
-    for item in data.get("detail") or []:
+    for item in _items(data.get("detail")):
         if not isinstance(item, dict):
             continue
         energy = _float(item.get("accumulatedEnergyConsume"))
@@ -602,7 +610,7 @@ def parse_consumption_rank(data: dict[str, Any]) -> dict[str, Any]:
             "end": item.get("weekEnd"),
             "consumption": _float(item.get("hundredKmEC")),
         }
-        for item in data.get("weeklyEC") or []
+        for item in _items(data.get("weeklyEC"))
         if isinstance(item, dict)
     ]
     return {
@@ -628,7 +636,7 @@ def parse_energy_window(data: dict[str, Any], prefix: str) -> dict[str, Any]:
 def parse_charge_records(data: dict[str, Any]) -> dict[str, Any]:
     """Parse the list of recent charging sessions (newest first)."""
     sessions: list[dict[str, Any]] = []
-    for item in data.get("list") or []:
+    for item in _items(data.get("list")):
         if not isinstance(item, dict):
             continue
         start = parse_timestamp(item.get("chargeGunStartTs"))
@@ -673,7 +681,7 @@ def parse_messages(data: Any) -> dict[str, Any]:
     items: Any = data
     if isinstance(data, dict):
         items = data.get("list") or data.get("records") or data.get("rows")
-    latest = next((item for item in items or [] if isinstance(item, dict)), {})
+    latest = next((item for item in _items(items) if isinstance(item, dict)), {})
     return {
         "last_message_title": latest.get("title"),
         "last_message_text": latest.get("content") or latest.get("body"),
@@ -686,10 +694,10 @@ def parse_software(data: dict[str, Any]) -> dict[str, Any]:
 
     def _notes(version: dict[str, Any]) -> str | None:
         lines: list[str] = []
-        for language in version.get("logJsonMultiLang") or []:
+        for language in _items(version.get("logJsonMultiLang")):
             if not isinstance(language, dict):
                 continue
-            for entry in language.get("data") or []:
+            for entry in _items(language.get("data")):
                 if isinstance(entry, dict):
                     title, content = entry.get("title"), entry.get("content")
                     lines.append(f"**{title}**\n{content}" if title else str(content or ""))

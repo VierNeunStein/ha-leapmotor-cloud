@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+- An internet or cloud outage no longer discards the session and no longer uses up the limited number of
+  logins; before, data could stay away for hours after a short outage. The limit now also holds when Home Assistant
+  repeats a failed setup.
+- An error page of the server during the PIN check is no longer taken for a wrong PIN.
+- Confirming the same PIN again in the options unblocks the commands.
+- Charge limit, schedule and times changed at the same moment no longer overwrite each other.
+- A vehicle that is added to the account later gets all its entities without a restart.
+- The repair notice about a changed server certificate ends when the known certificate is back; notices
+  about a rejected PIN end when the account is removed.
+- Signing in again takes one login instead of two.
+- Unexpected answers of the cloud and damaged picture packages no longer interrupt an update.
+- Diagnostics: more identifiers are removed.
+- Demo vehicle: recirculation and seat settings of the quick climate commands are simulated.
+
 ## 1.2.1
 
 - App design: on narrow phones the windscreen button, the average consumption and the vehicle status fit their

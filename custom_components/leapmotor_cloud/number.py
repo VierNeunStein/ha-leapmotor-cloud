@@ -8,8 +8,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .api.const import LEGACY_MODELS, RIGHT_CHARGE_LIMIT
-from .coordinator import LeapmotorConfigEntry, LeapmotorCoordinator
-from .entity import LeapmotorEntity
+from .coordinator import LeapmotorConfigEntry, LeapmotorCoordinator, VehicleData
+from .entity import LeapmotorEntity, async_add_per_vehicle
 
 PARALLEL_UPDATES = 1
 
@@ -20,13 +20,16 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up the numbers."""
-    coordinator = entry.runtime_data
-    entities: list[NumberEntity] = []
-    for vin, data in coordinator.data.items():
-        entities.append(LeapmotorBatteryCapacity(coordinator, vin))
+
+    def _create(
+        coordinator: LeapmotorCoordinator, vin: str, data: VehicleData
+    ) -> list[NumberEntity]:
+        entities: list[NumberEntity] = [LeapmotorBatteryCapacity(coordinator, vin)]
         if data.info.model not in LEGACY_MODELS:
             entities.append(LeapmotorChargeLimit(coordinator, vin))
-    async_add_entities(entities)
+        return entities
+
+    async_add_per_vehicle(entry, async_add_entities, _create)
 
 
 class LeapmotorChargeLimit(LeapmotorEntity, NumberEntity):

@@ -27,6 +27,12 @@ TO_REDACT = {
     "car_id",
     "nickname",
     "plate",
+    # the same in the raw payloads
+    "carId",
+    "carvin",
+    "nickName",
+    "plateNumber",
+    "vinNickname",
     "latitude",
     "longitude",
     "title",

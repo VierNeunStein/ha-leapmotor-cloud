@@ -10,7 +10,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .api.const import LEGACY_MODELS, RIGHT_CHARGE_LIMIT
 from .coordinator import LeapmotorConfigEntry, LeapmotorCoordinator
-from .entity import LeapmotorEntity
+from .entity import LeapmotorEntity, async_add_per_vehicle
 
 PARALLEL_UPDATES = 1
 
@@ -21,12 +21,14 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up the time entities."""
-    coordinator = entry.runtime_data
-    async_add_entities(
-        LeapmotorScheduleTime(coordinator, vin, which)
-        for vin, data in coordinator.data.items()
-        if data.info.model not in LEGACY_MODELS
-        for which in ("start", "end")
+    async_add_per_vehicle(
+        entry,
+        async_add_entities,
+        lambda coordinator, vin, data: [
+            LeapmotorScheduleTime(coordinator, vin, which)
+            for which in ("start", "end")
+            if data.info.model not in LEGACY_MODELS
+        ],
     )
 
 

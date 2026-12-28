@@ -199,6 +199,7 @@ class LeapmotorCoordinator(DataUpdateCoordinator[dict[str, VehicleData]]):
         self._timers: set[CALLBACK_TYPE] = set()
         self._charger_timer: CALLBACK_TYPE | None = None
         self._command_locks: dict[str, asyncio.Lock] = {}
+        self._plan_locks: dict[str, asyncio.Lock] = {}
 
         client.on_request = self._count_request
         client.on_session_changed = lambda _session: self._save()
@@ -219,6 +220,9 @@ class LeapmotorCoordinator(DataUpdateCoordinator[dict[str, VehicleData]]):
 
     @callback
     def _save(self) -> None:
+        if self._closed:
+            # A late answer must not write over the data of a reloaded or removed account.
+            return
         self._store.async_delay_save(self._storage_data, 2)
 
     async def async_shutdown(self) -> None:
@@ -335,7 +339,7 @@ class LeapmotorCoordinator(DataUpdateCoordinator[dict[str, VehicleData]]):
         self._failures = 0
         self.last_error = None
         self.last_success = dt_util.utcnow()
-        for issue in (ISSUE_APP_CERT, ISSUE_SESSION_CONFLICT):
+        for issue in (ISSUE_APP_CERT, ISSUE_SERVER_CERT, ISSUE_SESSION_CONFLICT):
             ir.async_delete_issue(self.hass, DOMAIN, f"{issue}_{self.config_entry.entry_id}")
         self.update_interval = self._next_interval(data)
         self._save()
@@ -361,7 +365,14 @@ class LeapmotorCoordinator(DataUpdateCoordinator[dict[str, VehicleData]]):
         if not self.vehicles or time.time() - self._vehicles_fetched > VEHICLE_LIST_INTERVAL:
             vehicles = await self.client.get_vehicles()
             if vehicles:
+                added = {info.vin for info in vehicles} - set(self.vehicles)
                 self.vehicles = {info.vin: info for info in vehicles}
+                if added and self.data:
+                    self.config_entry.async_create_background_task(
+                        self.hass,
+                        self.async_load_pictures(),
+                        f"{DOMAIN} pictures {self.config_entry.entry_id}",
+                    )
                 self._vehicles_fetched = time.time()
             elif not self.vehicles:
                 raise UpdateFailed(translation_domain=DOMAIN, translation_key="no_vehicles")
@@ -515,6 +526,8 @@ class LeapmotorCoordinator(DataUpdateCoordinator[dict[str, VehicleData]]):
     @callback
     def _schedule_followup_refresh(self, delay: float) -> None:
         """Refresh once more after a command, when the vehicle has reacted."""
+        if self._closed:
+            return
 
         @callback
         def _fire(_now: datetime) -> None:
@@ -608,6 +621,13 @@ class LeapmotorCoordinator(DataUpdateCoordinator[dict[str, VehicleData]]):
             translation_domain=DOMAIN, translation_key=key, translation_placeholders=placeholders
         )
 
+    @callback
+    def pin_confirmed(self, vin: str, pin: str) -> None:
+        """Use the stored PIN again after the cloud accepted it."""
+        if pin == self.pins.get(vin):
+            self.pin_rejected.discard(vin)
+            ir.async_delete_issue(self.hass, DOMAIN, f"{ISSUE_PIN_REJECTED}_{vin}")
+
     async def async_send_command(
         self,
         vin: str,
@@ -680,6 +700,15 @@ class LeapmotorCoordinator(DataUpdateCoordinator[dict[str, VehicleData]]):
         here must be known: if one could not be read, nothing is sent, because
         the command would overwrite it with a guess.
         """
+        # One change at a time: the next one has to build on the result of this one.
+        async with self._plan_locks.setdefault(vin, asyncio.Lock()):
+            return await self._async_write_charge_plan(
+                vin, enabled=enabled, limit=limit, start=start, end=end
+            )
+
+    async def _async_write_charge_plan(
+        self, vin: str, *, enabled: bool | None, limit: int | None, start: Any, end: Any
+    ) -> CommandResult:
         vehicle = self.vehicle(vin)
         if vehicle.info.model in LEGACY_MODELS:
             raise ServiceValidationError(
@@ -773,9 +802,12 @@ class LeapmotorCoordinator(DataUpdateCoordinator[dict[str, VehicleData]]):
                     result = None
                 if result:
                     picture_id, package = result
-                    pictures = await self.hass.async_add_executor_job(
-                        store_pictures, root, vin, picture_id, package
-                    )
+                    try:
+                        pictures = await self.hass.async_add_executor_job(
+                            store_pictures, root, vin, picture_id, package
+                        )
+                    except OSError as err:
+                        _LOGGER.warning("Vehicle pictures could not be stored: %s", err)
                     _LOGGER.debug(
                         "Stored %d picture layers for %s",
                         len(pictures["layers"]) if pictures else 0,

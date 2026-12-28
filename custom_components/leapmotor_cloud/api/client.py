@@ -11,7 +11,6 @@ Design goals:
 from __future__ import annotations
 
 import asyncio
-from collections import deque
 from collections.abc import Awaitable, Callable
 from datetime import date, datetime, timedelta
 import json
@@ -120,6 +119,31 @@ def _rate_limited(status: int, message: str) -> bool:
     )
 
 
+def _dict(data: Any) -> dict[str, Any]:
+    """Return ``data`` if it is an object; anything else counts as empty."""
+    return data if isinstance(data, dict) else {}
+
+
+def _gateway_error(err: LeapmotorError) -> bool:
+    """Return whether a gateway answered instead of the backend (e.g. HTTP 502).
+
+    Such an answer says nothing about the PIN, the token or the password.
+    """
+    return (
+        isinstance(err, LeapmotorApiError)
+        and err.code is None
+        and err.http_status is not None
+        and err.http_status >= 500
+    )
+
+
+def _not_reached(err: LeapmotorConnectionError) -> bool:
+    """Return whether a request certainly never arrived at the server."""
+    return isinstance(err, LeapmotorServerIdentityError) or isinstance(
+        err.__cause__, (aiohttp.ClientConnectorError, aiohttp.ConnectionTimeoutError)
+    )
+
+
 def _gmt_offset(moment: datetime) -> str:
     offset = moment.utcoffset() or timedelta(0)
     minutes = int(offset.total_seconds() // 60)
@@ -147,6 +171,7 @@ class LeapmotorCloudClient:
         request_timeout: float = 30.0,
         min_request_gap: float = 0.3,
         user_agent: str = DEFAULT_USER_AGENT,
+        login_times: list[float] | None = None,
     ) -> None:
         self._http = http
         self._user_agent = user_agent
@@ -159,7 +184,7 @@ class LeapmotorCloudClient:
         self._pinned = pinned_certificate if verify_server else None
         self._verify_server = verify_server
         self._session = session
-        self._timeout = aiohttp.ClientTimeout(total=request_timeout)
+        self._timeout = aiohttp.ClientTimeout(total=request_timeout, sock_connect=15.0)
         self._min_gap = min_request_gap
 
         self._contexts: dict[str, ssl.SSLContext] = {}
@@ -167,7 +192,9 @@ class LeapmotorCloudClient:
         self._auth_lock = asyncio.Lock()
         self._command_lock = asyncio.Lock()
         self._last_request = 0.0
-        self._login_times: deque[float] = deque(maxlen=LOGIN_BUDGET)
+        # The caller can pass a list that outlives this client, so that a new
+        # client for the same account does not start with a fresh login budget.
+        self._login_times: list[float] = login_times if login_times is not None else []
         self._cert_synced = False
         self._status_paths: dict[str, str] = {}
         self._vehicles: dict[str, VehicleInfo] = {}
@@ -444,8 +471,10 @@ class LeapmotorCloudClient:
                 "Login postponed: the last login was less than two minutes ago",
                 endpoint="login",
             )
-        recent = [moment for moment in self._login_times if now - moment < LOGIN_BUDGET_WINDOW]
-        if len(recent) >= LOGIN_BUDGET:
+        self._login_times[:] = [
+            moment for moment in self._login_times if now - moment < LOGIN_BUDGET_WINDOW
+        ]
+        if len(self._login_times) >= LOGIN_BUDGET:
             raise LeapmotorRateLimitError(
                 "Login budget exhausted: too many logins were needed recently. The account is "
                 "probably used on another device at the same time; use a second account that "
@@ -456,7 +485,8 @@ class LeapmotorCloudClient:
     async def login(self) -> SessionState:
         """Log in with email and password and install a fresh session."""
         self._check_login_budget()
-        self._login_times.append(time.monotonic())
+        started = time.monotonic()
+        self._login_times.append(started)
         body = {
             "isRecoverAcct": "0",
             "password": self._password,
@@ -464,8 +494,14 @@ class LeapmotorCloudClient:
             "loginMethod": "1",
             "email": self._username,
         }
-        payload = await self._call(PATH_LOGIN, label="login", body=body, cert="app", login=True)
-        data = payload.get("data") or {}
+        try:
+            payload = await self._call(PATH_LOGIN, label="login", body=body, cert="app", login=True)
+        except LeapmotorConnectionError as err:
+            if _not_reached(err):
+                # An outage must not use up the login budget.
+                self._login_times.remove(started)
+            raise
+        data = _dict(payload.get("data"))
         token = str(data.get("token") or "")
         if not token or data.get("id") is None:
             raise LeapmotorApiError("Login answer is incomplete", endpoint="login")
@@ -504,7 +540,7 @@ class LeapmotorCloudClient:
             label="token refresh",
             body={"refreshToken": session.refresh_token},
         )
-        data = payload.get("data") or {}
+        data = _dict(payload.get("data"))
         token = str(data.get("token") or "")
         if not token:
             raise LeapmotorTokenError("Token refresh returned no token")
@@ -537,9 +573,12 @@ class LeapmotorCloudClient:
         if self._session is not None and self._session.refresh_token:
             try:
                 await self.refresh_token()
-            except LeapmotorRateLimitError:
+            except (LeapmotorRateLimitError, LeapmotorConnectionError):
+                # The session may still be good: keep it for the next attempt.
                 raise
             except LeapmotorError as err:
+                if _gateway_error(err):
+                    raise
                 _LOGGER.debug("Token refresh failed (%s); logging in again", err)
             else:
                 return
@@ -576,7 +615,7 @@ class LeapmotorCloudClient:
     async def get_vehicles(self) -> list[VehicleInfo]:
         """Return the vehicles owned by or shared with the account."""
         payload = await self._authed(PATH_VEHICLE_LIST, label="vehicle list")
-        data = payload.get("data") or {}
+        data = _dict(payload.get("data"))
         vehicles: list[VehicleInfo] = []
         for bucket, shared in (("bindcars", False), ("sharedcars", True)):
             for item in data.get(bucket) or []:
@@ -635,14 +674,14 @@ class LeapmotorCloudClient:
             "vin": vehicle.vin,
         }
         payload = await self._authed(PATH_MILEAGE, label="mileage", body=body)
-        return payload.get("data") or {}
+        return _dict(payload.get("data"))
 
     async def get_consumption_rank(self, vehicle: VehicleInfo) -> dict[str, Any]:
         """Return the average consumption of the last weeks."""
         payload = await self._authed(
             PATH_CONSUMPTION_RANK, label="consumption rank", body={"carvin": vehicle.vin}
         )
-        return payload.get("data") or {}
+        return _dict(payload.get("data"))
 
     async def get_energy_window(
         self, vehicle: VehicleInfo, begin: datetime, end: datetime
@@ -654,7 +693,7 @@ class LeapmotorCloudClient:
             "carvin": vehicle.vin,
         }
         payload = await self._authed(PATH_CONSUMPTION_WINDOW, label="energy window", body=body)
-        return payload.get("data") or {}
+        return _dict(payload.get("data"))
 
     async def get_charge_records(
         self, vehicle: VehicleInfo, start: date, end: date, *, reference: datetime | None = None
@@ -671,7 +710,7 @@ class LeapmotorCloudClient:
         payload = await self._authed(
             PATH_CHARGE_RECORDS, label="charge records", body=body, as_json=True
         )
-        return payload.get("data") or {}
+        return _dict(payload.get("data"))
 
     async def get_unread_count(self) -> Any:
         """Return the unread-message counter payload."""
@@ -688,7 +727,7 @@ class LeapmotorCloudClient:
     async def get_software(self, vehicle: VehicleInfo) -> dict[str, Any]:
         """Return software version information (owner accounts only)."""
         payload = await self._authed(PATH_SOFTWARE, label="software", body={"vin": vehicle.vin})
-        return payload.get("data") or {}
+        return _dict(payload.get("data"))
 
     async def get_appointment(self, vehicle: VehicleInfo, cmd_id: str) -> dict[str, Any]:
         """Return a stored schedule (charging plan, climate timer, ...)."""
@@ -723,7 +762,7 @@ class LeapmotorCloudClient:
             label="picture key",
             body={"deviceID": self._session.device_id, "vin": vehicle.vin},
         )
-        key = (payload.get("data") or {}).get("key")
+        key = _dict(payload.get("data")).get("key")
         if not key:
             return None
         status, raw = await self._send(
@@ -778,6 +817,8 @@ class LeapmotorCloudClient:
         except (LeapmotorTokenError, LeapmotorRateLimitError, LeapmotorPermissionError):
             raise
         except LeapmotorApiError as err:
+            if _gateway_error(err):
+                raise
             raise LeapmotorPinError(
                 str(err), code=err.code, http_status=err.http_status, endpoint=err.endpoint
             ) from err
@@ -834,7 +875,7 @@ class LeapmotorCloudClient:
                         str(err), code=err.code, http_status=err.http_status, endpoint=err.endpoint
                     ) from err
 
-            data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
+            data = _dict(payload.get("data"))
             remote_ctl_id = data.get("remoteCtlId")
             if not remote_ctl_id or not wait_for_result:
                 return CommandResult(

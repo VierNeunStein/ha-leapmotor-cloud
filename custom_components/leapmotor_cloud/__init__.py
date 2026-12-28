@@ -39,6 +39,7 @@ from .const import (
     CONF_DEVICE_ID,
     CONF_SERVER_CERT,
     CONF_TLS_MODE,
+    DATA_LOGIN_TIMES,
     DATA_PENDING_SESSIONS,
     DOMAIN,
     FRONTEND_FILE,
@@ -131,6 +132,7 @@ async def _async_create_client(
         pinned_certificate=pinned,
         verify_server=verify,
         session=SessionState.from_dict(stored.get("session")),
+        login_times=hass.data.setdefault(DATA_LOGIN_TIMES, {}).setdefault(entry.entry_id, []),
     )
     if verify and pinned is None:
         # No certificate pinned yet: trust the one presented now (trust on first use).
@@ -150,9 +152,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: LeapmotorConfigEntry) ->
     """Set up one Leapmotor account."""
     store = _store(hass, entry.entry_id)
     stored = await store.async_load() or {}
-    # A session obtained while the entry was created saves a second login.
+    # A session obtained while signing in (again) is the newest one and saves a second login.
     pending = hass.data.get(DATA_PENDING_SESSIONS, {}).pop(entry.unique_id, None)
-    if pending is not None and not stored.get("session"):
+    if pending is not None:
         stored = {**stored, "session": pending}
     client = await _async_create_client(hass, entry, stored)
     coordinator = LeapmotorCoordinator(hass, entry, client, store, stored)
@@ -183,6 +185,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: LeapmotorConfigEntry) -
 
 async def async_remove_entry(hass: HomeAssistant, entry: LeapmotorConfigEntry) -> None:
     """Forget the stored session, pictures and open issues of a removed account."""
+    hass.data.get(DATA_LOGIN_TIMES, {}).pop(entry.entry_id, None)
     store = _store(hass, entry.entry_id)
     stored = await store.async_load() or {}
     vins = [
@@ -195,6 +198,8 @@ async def async_remove_entry(hass: HomeAssistant, entry: LeapmotorConfigEntry) -
     await store.async_remove()
     for issue in (ISSUE_APP_CERT, ISSUE_SERVER_CERT, ISSUE_SESSION_CONFLICT):
         ir.async_delete_issue(hass, DOMAIN, f"{issue}_{entry.entry_id}")
+    for vin in vins:
+        ir.async_delete_issue(hass, DOMAIN, f"{ISSUE_PIN_REJECTED}_{vin}")
 
 
 async def async_remove_config_entry_device(

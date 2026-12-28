@@ -500,8 +500,17 @@ class LeapmotorDemoClient:
                     climate_mode=str(air.get("mode", "nohotcold")),
                     climate_temp=float(air.get("temperature", 22)),
                     climate_fan=int(air.get("windlevel", 4)),
+                    climate_recirc=air.get("circle") == "in",
                     defrost=str(air.get("wshld")) == "2",
                 )
+            seats = content.get("seat_setting")
+            if isinstance(seats, dict):
+                for position in ("driver", "copilot"):
+                    # 1..3 is heating, 11..13 is ventilation.
+                    level = int(seats.get(position, 0))
+                    if level:
+                        s["seat_heat"][position] = level if level < 10 else 0
+                        s["seat_vent"][position] = level - 10 if level > 10 else 0
             if "steeringWheelHeatCtrl" in content:
                 s["steering"] = True
             if "rearMirrorHeating" in content:

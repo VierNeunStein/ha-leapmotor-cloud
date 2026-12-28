@@ -11,7 +11,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from .api import commands
 from .api.const import RIGHT_LOCK
 from .coordinator import LeapmotorConfigEntry, LeapmotorCoordinator
-from .entity import LeapmotorEntity
+from .entity import LeapmotorEntity, async_add_per_vehicle
 
 PARALLEL_UPDATES = 1
 
@@ -22,8 +22,9 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up the lock."""
-    coordinator = entry.runtime_data
-    async_add_entities(LeapmotorLock(coordinator, vin) for vin in coordinator.data)
+    async_add_per_vehicle(
+        entry, async_add_entities, lambda coordinator, vin, _data: [LeapmotorLock(coordinator, vin)]
+    )
 
 
 class LeapmotorLock(LeapmotorEntity, LockEntity):

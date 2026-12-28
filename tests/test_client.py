@@ -15,6 +15,7 @@ from leapmotor_api import (
     LeapmotorCertificateError,
     LeapmotorCloudClient,
     LeapmotorCommandError,
+    LeapmotorConnectionError,
     LeapmotorPermissionError,
     LeapmotorPinError,
     LeapmotorRateLimitError,
@@ -325,3 +326,59 @@ async def test_api_error_carries_details(cloud: MockCloud, http: aiohttp.ClientS
         await client.get_status(vehicle)
     assert info.value.code == 39 and info.value.http_status == 200
     assert not isinstance(info.value, (LeapmotorCommandError, LeapmotorAuthError))
+
+
+async def test_outage_does_not_use_up_the_login_budget(
+    cloud: MockCloud, http: aiohttp.ClientSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(client_module, "LOGIN_MIN_INTERVAL", 0.0)
+    first = make_client(cloud, http)
+    await cloud.stop()
+    for _ in range(client_module.LOGIN_BUDGET + 1):
+        with pytest.raises(LeapmotorConnectionError):
+            await first.get_vehicles()
+    assert not first._login_times
+
+
+async def test_outage_during_refresh_keeps_the_session(
+    cloud: MockCloud, http: aiohttp.ClientSession
+) -> None:
+    client = make_client(cloud, http)
+    await client.get_vehicles()
+    session = client.session
+    await cloud.stop()
+    with pytest.raises(LeapmotorConnectionError):
+        await client._recover(None)
+    assert client.session is session
+
+
+async def test_gateway_error_is_no_wrong_pin(cloud: MockCloud, http: aiohttp.ClientSession) -> None:
+    client = make_client(cloud, http)
+    vehicle = (await client.get_vehicles())[0]
+    cloud.gateway_error_for = "/operPwd/verify"
+    with pytest.raises(LeapmotorApiError) as info:
+        await client.send_command(vehicle, commands.lock(), cloud.pin)
+    assert not isinstance(info.value, LeapmotorPinError)
+    assert info.value.http_status == 502 and cloud.commands == []
+
+
+async def test_login_budget_can_be_shared(cloud: MockCloud, http: aiohttp.ClientSession) -> None:
+    logins: list[float] = []
+    with pytest.raises(LeapmotorAuthError):
+        await make_client(cloud, http, password="wrong", login_times=logins).login()
+    # A new client (Home Assistant retries the setup) does not start from zero.
+    with pytest.raises(LeapmotorRateLimitError):
+        await make_client(cloud, http, login_times=logins).login()
+    assert cloud.logins == 1
+
+
+async def test_unexpected_data_shape(cloud: MockCloud, http: aiohttp.ClientSession) -> None:
+    client = make_client(cloud, http)
+    vehicle = (await client.get_vehicles())[0]
+
+    async def answer(*_args, **_kwargs):
+        return {"code": 0, "data": ["unexpected"]}
+
+    client._authed = answer
+    assert await client.get_consumption_rank(vehicle) == {}
+    assert await client.get_software(vehicle) == {}

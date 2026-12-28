@@ -15,8 +15,8 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .api import commands
 from .api.const import RIGHT_SUNSHADE, RIGHT_TRUNK, RIGHT_WINDOWS
-from .coordinator import LeapmotorConfigEntry, LeapmotorCoordinator
-from .entity import LeapmotorEntity
+from .coordinator import LeapmotorConfigEntry, LeapmotorCoordinator, VehicleData
+from .entity import LeapmotorEntity, async_add_per_vehicle
 
 PARALLEL_UPDATES = 1
 
@@ -27,15 +27,20 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up the covers."""
-    coordinator = entry.runtime_data
-    entities: list[CoverEntity] = []
-    for vin, data in coordinator.data.items():
-        entities.append(LeapmotorWindows(coordinator, vin))
-        entities.append(LeapmotorTrunk(coordinator, vin))
+
+    def _create(
+        coordinator: LeapmotorCoordinator, vin: str, data: VehicleData
+    ) -> list[CoverEntity]:
+        entities: list[CoverEntity] = [
+            LeapmotorWindows(coordinator, vin),
+            LeapmotorTrunk(coordinator, vin),
+        ]
         # Only cars with an electric sunshade know this right.
         if data.info.has_right(RIGHT_SUNSHADE) or data.state.get("sunshade_position") is not None:
             entities.append(LeapmotorSunshade(coordinator, vin))
-    async_add_entities(entities)
+        return entities
+
+    async_add_per_vehicle(entry, async_add_entities, _create)
 
 
 class LeapmotorWindows(LeapmotorEntity, CoverEntity):

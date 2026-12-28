@@ -12,6 +12,7 @@ from __future__ import annotations
 import io
 import re
 import zipfile
+import zlib
 
 LAYER_NAME = re.compile(r"^carpic_[a-z0-9_]+\.png$")
 PREVIEW = "carpic_for_tripsum.png"
@@ -51,7 +52,7 @@ def extract_pictures(package: bytes) -> dict[str, bytes]:
                 break
             try:
                 data = archive.read(info)
-            except (zipfile.BadZipFile, OSError, KeyError, RuntimeError):
+            except (zipfile.BadZipFile, zlib.error, EOFError, OSError, KeyError, RuntimeError):
                 continue
             if data.startswith(PNG_SIGNATURE):
                 pictures[name] = data

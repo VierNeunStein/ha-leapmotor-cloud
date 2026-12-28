@@ -15,6 +15,7 @@ from homeassistant.helpers.http import KEY_HASS
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.leapmotor_cloud.api import client as client_module
 from custom_components.leapmotor_cloud.const import DOMAIN
 from custom_components.leapmotor_cloud.picture_store import (
     LeapmotorPictureView,
@@ -203,5 +204,45 @@ async def test_unverified_mode(hass: HomeAssistant, cloud: MockCloud) -> None:
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
         assert entry.state is ConfigEntryState.LOADED
+    finally:
+        await unload(hass, entry)
+
+
+async def test_repeated_setup_shares_the_login_budget(
+    hass: HomeAssistant, cloud: MockCloud, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(client_module, "LOGIN_MIN_INTERVAL", 0.0)
+    cloud.gateway_error_for = "/acct/v1/login"
+    entry = make_entry(cloud)
+    entry.add_to_hass(hass)
+    try:
+        await hass.config_entries.async_setup(entry.entry_id)
+        for _ in range(client_module.LOGIN_BUDGET + 2):
+            await hass.config_entries.async_reload(entry.entry_id)
+        assert entry.state is ConfigEntryState.SETUP_RETRY
+        logins = [path for path in cloud.requests if path.endswith("/acct/v1/login")]
+        assert len(logins) == client_module.LOGIN_BUDGET
+    finally:
+        await unload(hass, entry)
+
+
+async def test_signing_in_again_needs_one_login(hass: HomeAssistant, cloud: MockCloud) -> None:
+    entry = make_entry(cloud)
+    entry.add_to_hass(hass)
+    try:
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        assert cloud.logins == 1
+        flow = await entry.start_reauth_flow(hass)
+        flow = await hass.config_entries.flow.async_configure(
+            flow["flow_id"], {"password": cloud.password}
+        )
+        assert flow["reason"] == "reauth_successful"
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert entry.state is ConfigEntryState.LOADED
+        assert cloud.logins == 2
+        # The new session is in use, not the old one that the login has ended.
+        assert entry.runtime_data.client.session.token == cloud.token
+        assert cloud.refreshes == 0
     finally:
         await unload(hass, entry)

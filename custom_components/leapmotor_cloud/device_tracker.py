@@ -9,7 +9,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import LeapmotorConfigEntry, LeapmotorCoordinator
-from .entity import LeapmotorEntity
+from .entity import LeapmotorEntity, async_add_per_vehicle
 
 PARALLEL_UPDATES = 0
 
@@ -20,8 +20,11 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up the tracker."""
-    coordinator = entry.runtime_data
-    async_add_entities(LeapmotorTracker(coordinator, vin) for vin in coordinator.data)
+    async_add_per_vehicle(
+        entry,
+        async_add_entities,
+        lambda coordinator, vin, _data: [LeapmotorTracker(coordinator, vin)],
+    )
 
 
 class LeapmotorTracker(LeapmotorEntity, TrackerEntity):

@@ -102,6 +102,9 @@ KEY_FILE_NAMES: Final = ("app_key.pem", "app.key", "key.pem")
 # Sessions of freshly created entries, so that setup does not log in again.
 DATA_PENDING_SESSIONS: Final = f"{DOMAIN}_pending_sessions"
 
+# Times of the last logins per entry; they outlive a failed or repeated setup.
+DATA_LOGIN_TIMES: Final = f"{DOMAIN}_login_times"
+
 FRONTEND_URL: Final = "/leapmotor_cloud_static"
 FRONTEND_FILE: Final = "leapmotor-cloud.js"
 

@@ -89,3 +89,27 @@ def async_add_vehicle_entities[D: EntityDescription](
 
     _discover()
     entry.async_on_unload(coordinator.async_add_listener(_discover))
+
+
+@callback
+def async_add_per_vehicle(
+    entry: LeapmotorConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+    create: Callable[[LeapmotorCoordinator, str, VehicleData], Iterable[Entity]],
+) -> None:
+    """Create the fixed entities of each vehicle, also of one that is added later."""
+    coordinator = entry.runtime_data
+    known: set[str] = set()
+
+    @callback
+    def _discover() -> None:
+        new: list[Entity] = []
+        for vin, data in (coordinator.data or {}).items():
+            if vin not in known:
+                known.add(vin)
+                new.extend(create(coordinator, vin, data))
+        if new:
+            async_add_entities(new)
+
+    _discover()
+    entry.async_on_unload(coordinator.async_add_listener(_discover))
