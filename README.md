@@ -1,6 +1,6 @@
 # Leapmotor Cloud for Home Assistant
 
-[![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/)
+[![HACS Default](https://img.shields.io/badge/HACS-Default-41BDF5.svg)](https://github.com/hacs/default)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2025.10%2B-18BCF2.svg)](https://www.home-assistant.io/)
 [![Validate](https://github.com/VierNeunStein/ha-leapmotor-cloud/actions/workflows/validate.yml/badge.svg)](https://github.com/VierNeunStein/ha-leapmotor-cloud/actions/workflows/validate.yml)
 
@@ -106,12 +106,11 @@ The app itself only talks to the manufacturer's cloud, so this integration does 
 
 ## Installation
 
-### HACS (recommended)
+### Marketplace (Home Assistant 2026.11 and later) or HACS (recommended)
 
-Search for **Leapmotor Cloud** in HACS, install it and restart Home Assistant.
-
-If HACS does not find it, first add `https://github.com/VierNeunStein/ha-leapmotor-cloud` as a
-custom repository of type *Integration* (HACS → ⋮ → *Custom repositories*).
+1. Open **Settings → Marketplace**, or **HACS** on Home Assistant 2026.10 and older.
+2. Search for **Leapmotor Cloud** and install it.
+3. Restart Home Assistant.
 
 ### Manual
 

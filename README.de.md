@@ -104,13 +104,11 @@ Bluetooth-Protokoll). Auch die App spricht nur mit der Cloud des Herstellers.
 
 ## Installation
 
-### HACS (empfohlen)
+### Marketplace (Home Assistant 2026.11 und neuer) oder HACS (empfohlen)
 
-In HACS nach **Leapmotor Cloud** suchen, installieren und Home Assistant neu starten.
-
-Findet HACS die Integration nicht, zuerst `https://github.com/VierNeunStein/ha-leapmotor-cloud`
-als benutzerdefiniertes Repository vom Typ *Integration* hinzufügen (HACS → ⋮ →
-*Benutzerdefinierte Repositorys*).
+1. **Einstellungen → Marketplace** öffnen, bei Home Assistant 2026.10 und älter **HACS**.
+2. Nach **Leapmotor Cloud** suchen und die Integration installieren.
+3. Home Assistant neu starten.
 
 ### Manuell
 
