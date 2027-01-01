@@ -6,9 +6,10 @@ removed, so the file can be attached to a bug report.
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
-from homeassistant.components.diagnostics import async_redact_data
+from homeassistant.components.diagnostics import REDACTED, async_redact_data
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 
@@ -50,6 +51,18 @@ TO_REDACT = {
 }
 
 
+def _scrub(data: Any, secrets: list[str]) -> Any:
+    """Remove identifiers that appear inside texts, such as error messages."""
+    if isinstance(data, dict):
+        return {_scrub(key, secrets): _scrub(value, secrets) for key, value in data.items()}
+    if isinstance(data, (list, tuple)):
+        return [_scrub(value, secrets) for value in data]
+    if isinstance(data, str):
+        for secret in secrets:
+            data = re.sub(re.escape(secret), REDACTED, data, flags=re.IGNORECASE)
+    return data
+
+
 async def async_get_config_entry_diagnostics(
     hass: HomeAssistant, entry: LeapmotorConfigEntry
 ) -> dict[str, Any]:
@@ -67,7 +80,10 @@ async def async_get_config_entry_diagnostics(
                 "polled_at": data.polled_at,
             }
         )
-    return async_redact_data(
+    secrets = [str(vin) for vin in coordinator.data or {}]
+    if username := entry.data.get(CONF_USERNAME):
+        secrets.append(str(username))
+    redacted = async_redact_data(
         {
             "entry": {"data": dict(entry.data), "options": dict(entry.options)},
             "demo": coordinator.client.is_demo,
@@ -86,3 +102,4 @@ async def async_get_config_entry_diagnostics(
         },
         TO_REDACT,
     )
+    return _scrub(redacted, secrets)

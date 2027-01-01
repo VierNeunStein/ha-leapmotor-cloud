@@ -8,8 +8,17 @@ from unittest.mock import AsyncMock, patch
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import Context, HomeAssistant
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, Unauthorized
-from homeassistant.helpers import device_registry as dr, issue_registry as ir
+from homeassistant.exceptions import (
+    HomeAssistantError,
+    ServiceValidationError,
+    Unauthorized,
+    UnknownUser,
+)
+from homeassistant.helpers import (
+    device_registry as dr,
+    entity_registry as er,
+    issue_registry as ir,
+)
 from homeassistant.helpers.json import ExtendedJSONEncoder
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry, MockUser
@@ -292,7 +301,7 @@ async def test_raw_commands_are_for_administrators(
         DOMAIN, "send_command", data, blocking=True, context=Context(user_id=hass_admin_user.id)
     )
     assert client.request_count > requests
-    # Other actions stay available to every user.
+    # Reading again is available to every user.
     await hass.services.async_call(
         DOMAIN, "refresh", {}, blocking=True, context=Context(user_id=hass_read_only_user.id)
     )
@@ -389,6 +398,65 @@ async def test_adaptive_polling(hass: HomeAssistant, demo_entry: MockConfigEntry
     await coordinator.async_refresh()
     assert coordinator.polling_mode == "budget"
     assert coordinator.update_interval >= timedelta(minutes=60)
+
+
+@pytest.mark.parametrize(
+    ("service", "data"),
+    [
+        ("set_climate", {"mode": "cool"}),
+        ("set_charge_schedule", {"limit": 80}),
+        ("set_climate_schedule", {"start_time": "2030-01-01 07:00:00"}),
+        ("cancel_climate_schedule", {}),
+        ("prepare_car", {}),
+        ("send_destination", {"name": "Home", "latitude": 50.0, "longitude": 8.0}),
+    ],
+)
+async def test_actions_need_the_right_to_control(
+    hass: HomeAssistant,
+    demo_entry: MockConfigEntry,
+    hass_admin_user: MockUser,
+    hass_read_only_user: MockUser,
+    service: str,
+    data: dict,
+) -> None:
+    client = demo_entry.runtime_data.client
+    requests = client.request_count
+    with pytest.raises(Unauthorized):
+        await hass.services.async_call(
+            DOMAIN, service, data, blocking=True, context=Context(user_id=hass_read_only_user.id)
+        )
+    with pytest.raises(UnknownUser):
+        await hass.services.async_call(
+            DOMAIN, service, data, blocking=True, context=Context(user_id="gone")
+        )
+    assert client.request_count == requests
+    await hass.services.async_call(
+        DOMAIN, service, data, blocking=True, context=Context(user_id=hass_admin_user.id)
+    )
+    assert client.request_count > requests
+
+
+async def test_control_of_the_vehicle_is_enough_for_its_actions(
+    hass: HomeAssistant, demo_entry: MockConfigEntry, hass_read_only_user: MockUser
+) -> None:
+    context = Context(user_id=hass_read_only_user.id)
+    entities = er.async_entries_for_config_entry(er.async_get(hass), demo_entry.entry_id)
+    allowed = {entity.entity_id: {"read": True, "control": True} for entity in entities}
+    hass_read_only_user.mock_policy({"entities": {"entity_ids": allowed}})
+    await hass.services.async_call(DOMAIN, "prepare_car", {}, blocking=True, context=context)
+
+    allowed[entity_id(hass, "lock", "lock")] = {"read": True}
+    hass_read_only_user.mock_policy({"entities": {"entity_ids": allowed}})
+    with pytest.raises(Unauthorized):
+        await hass.services.async_call(DOMAIN, "prepare_car", {}, blocking=True, context=context)
+
+
+async def test_diagnostics_hide_identifiers_inside_texts(
+    hass: HomeAssistant, demo_entry: MockConfigEntry
+) -> None:
+    demo_entry.runtime_data.last_error = f"Vehicle {DEMO_VIN.lower()} not found"
+    diagnostics = await async_get_config_entry_diagnostics(hass, demo_entry)
+    assert diagnostics["polling"]["last_error"] == "Vehicle **REDACTED** not found"
 
 
 async def test_diagnostics_are_redacted(hass: HomeAssistant, demo_entry: MockConfigEntry) -> None:

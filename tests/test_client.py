@@ -313,6 +313,28 @@ async def test_unverified_mode_ignores_certificate_changes(
     assert (await client.get_status(vehicle))["signal"]["1204"] == 65
 
 
+async def test_redirects_are_not_followed(cloud: MockCloud, http: aiohttp.ClientSession) -> None:
+    """The password must not travel on to an address the server names."""
+    cloud.redirect_to = f"{cloud.url}/elsewhere"
+    with pytest.raises(LeapmotorApiError):
+        await make_client(cloud, http).get_vehicles()
+    assert cloud.requests
+    assert "/elsewhere" not in cloud.requests
+
+
+@pytest.mark.parametrize(
+    ("message", "limited"),
+    [
+        ("Your account has been locked", True),
+        ("Too many requests", True),
+        ("The vehicle is locked", False),
+        ("Please unlock the vehicle first, it is unlocked by account holders", False),
+    ],
+)
+def test_locked_account_is_told_apart_from_locked_vehicle(message: str, limited: bool) -> None:
+    assert client_module._rate_limited(200, message) is limited
+
+
 async def test_api_error_carries_details(cloud: MockCloud, http: aiohttp.ClientSession) -> None:
     client = make_client(cloud, http)
     vehicle = (await client.get_vehicles())[0]

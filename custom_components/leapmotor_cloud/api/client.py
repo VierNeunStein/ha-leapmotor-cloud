@@ -15,6 +15,7 @@ from collections.abc import Awaitable, Callable
 from datetime import date, datetime, timedelta
 import json
 import logging
+import re
 import secrets
 import ssl
 import time
@@ -106,6 +107,9 @@ def _token_problem(status: int, message: str) -> bool:
 
 def _rate_limited(status: int, message: str) -> bool:
     lowered = message.lower()
+    # "account locked", but not "the vehicle is locked" or "unlocked"
+    if "account" in lowered and re.search(r"\blocked\b", lowered):
+        return True
     return status == 429 or any(
         marker in lowered
         for marker in (
@@ -114,7 +118,6 @@ def _rate_limited(status: int, message: str) -> bool:
             "frequently",
             "rate limit",
             "try again later",
-            "locked",
         )
     )
 
@@ -365,7 +368,13 @@ class LeapmotorCloudClient:
                     self.on_request(label)
                 try:
                     async with self._http.post(
-                        url, data=payload, headers=headers, ssl=context, timeout=self._timeout
+                        url,
+                        data=payload,
+                        headers=headers,
+                        ssl=context,
+                        timeout=self._timeout,
+                        # Token and password are meant for this address only.
+                        allow_redirects=False,
                     ) as response:
                         raw = await response.read()
                         status = response.status
