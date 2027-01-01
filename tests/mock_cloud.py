@@ -194,6 +194,7 @@ class MockCloud:
         self.picture_downloads = 0
         self.fail_refresh = False
         self.gateway_error_for: str | None = None
+        self.redirect_to: str | None = None
         self.status_404_for: set[str] = set()
         self.result_after = 2
         self._result_polls: dict[str, int] = {}
@@ -330,6 +331,8 @@ class MockCloud:
         self.requests.append(path)
         if self.gateway_error_for and path.endswith(self.gateway_error_for):
             return web.Response(status=502, text="<html>Bad Gateway</html>")
+        if self.redirect_to:
+            return web.Response(status=307, headers={"Location": self.redirect_to})
         raw = await request.read()
         content_type = request.headers.get("Content-Type", "")
         if content_type.startswith("application/json"):

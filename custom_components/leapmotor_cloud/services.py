@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import Any
 
+from homeassistant.auth.permissions.const import POLICY_CONTROL
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import (
     ATTR_DEVICE_ID,
@@ -14,8 +15,12 @@ from homeassistant.const import (
     CONF_NAME,
 )
 from homeassistant.core import HomeAssistant, ServiceCall, callback
-from homeassistant.exceptions import ServiceValidationError
-from homeassistant.helpers import config_validation as cv, device_registry as dr
+from homeassistant.exceptions import ServiceValidationError, Unauthorized, UnknownUser
+from homeassistant.helpers import (
+    config_validation as cv,
+    device_registry as dr,
+    entity_registry as er,
+)
 from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.util import dt as dt_util
 import voluptuous as vol
@@ -155,6 +160,35 @@ def _resolve(hass: HomeAssistant, call: ServiceCall) -> tuple[LeapmotorCoordinat
     raise _error("unknown_vehicle", vin=str(device_id)[-6:])
 
 
+async def _check_permission(hass: HomeAssistant, call: ServiceCall) -> None:
+    """Refuse users who may not control the vehicle.
+
+    Home Assistant checks this itself for actions of entities, but not for actions an
+    integration registers on its own. Calls without a user come from automations.
+    """
+    if call.context.user_id is None:
+        return
+    user = await hass.auth.async_get_user(call.context.user_id)
+    if user is None:
+        raise UnknownUser(context=call.context)
+    if user.permissions.access_all_entities(POLICY_CONTROL):
+        return
+    coordinator, vin = _resolve(hass, call)
+    entities = [
+        entity
+        for entity in er.async_entries_for_config_entry(
+            er.async_get(hass), coordinator.config_entry.entry_id
+        )
+        if entity.unique_id.startswith(f"{vin}_")
+    ]
+    if not entities or not all(
+        user.permissions.check_entity(entity.entity_id, POLICY_CONTROL) for entity in entities
+    ):
+        raise Unauthorized(
+            context=call.context, user_id=call.context.user_id, permission=POLICY_CONTROL
+        )
+
+
 def _climate_arguments(data: dict[str, Any]) -> dict[str, Any]:
     return {
         "mode": MODES[data[ATTR_MODE]],
@@ -174,6 +208,15 @@ def async_setup_services(hass: HomeAssistant) -> None:
             return builder()
         except ValueError as err:
             raise ServiceValidationError(str(err)) from err
+
+    def _guarded(
+        handler: Callable[[ServiceCall], Awaitable[None]],
+    ) -> Callable[[ServiceCall], Awaitable[None]]:
+        async def guarded(call: ServiceCall) -> None:
+            await _check_permission(hass, call)
+            await handler(call)
+
+        return guarded
 
     async def refresh(call: ServiceCall) -> None:
         coordinator, _vin = _resolve(hass, call)
@@ -293,7 +336,6 @@ def async_setup_services(hass: HomeAssistant) -> None:
         )
 
     for name, handler, schema in (
-        (SERVICE_REFRESH, refresh, SCHEMA_DEVICE),
         (SERVICE_SET_CLIMATE, set_climate, SCHEMA_SET_CLIMATE),
         (SERVICE_SET_CHARGE_SCHEDULE, set_charge_schedule, SCHEMA_SET_CHARGE_SCHEDULE),
         (SERVICE_SET_CLIMATE_SCHEDULE, set_climate_schedule, SCHEMA_SET_CLIMATE_SCHEDULE),
@@ -301,7 +343,9 @@ def async_setup_services(hass: HomeAssistant) -> None:
         (SERVICE_PREPARE_CAR, prepare_car, SCHEMA_PREPARE_CAR),
         (SERVICE_SEND_DESTINATION, send_destination, SCHEMA_SEND_DESTINATION),
     ):
-        hass.services.async_register(DOMAIN, name, handler, schema=schema)
+        hass.services.async_register(DOMAIN, name, _guarded(handler), schema=schema)
+    # Reading again changes nothing on the vehicle, so every user may do it.
+    hass.services.async_register(DOMAIN, SERVICE_REFRESH, refresh, schema=SCHEMA_DEVICE)
     # A raw command can do anything the app can, with the stored PIN: administrators only.
     async_register_admin_service(
         hass, DOMAIN, SERVICE_SEND_COMMAND, send_command, schema=SCHEMA_SEND_COMMAND

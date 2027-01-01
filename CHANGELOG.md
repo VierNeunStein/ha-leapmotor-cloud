@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Security: the actions that control the vehicle (climate, charging schedule, climate schedule, prepare car, send
+  destination) now need the right to control its entities. Before, a user with read-only access could call them.
+  Automations and administrators are not affected.
+- Security: redirects of the server are not followed, so the token and the password cannot be passed on to another
+  address.
+- Diagnostics: the vehicle identification number and the user name are also removed inside texts such as error
+  messages.
+- A message such as "the vehicle is locked" is no longer taken for a locked account.
+
 ## 1.2.2
 
 - An internet or cloud outage no longer discards the session and no longer uses up the limited number of
