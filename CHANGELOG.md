@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.3
 
 - Security: the actions that control the vehicle (climate, charging schedule, climate schedule, prepare car, send
   destination) now need the right to control its entities. Before, a user with read-only access could call them.
